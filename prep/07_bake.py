@@ -14,6 +14,7 @@ Each voxel (web binary, every field its own typed array, 4-byte aligned, back to
   cell     uint16 x 2  col, row on the voxel grid (row 0 = north edge)
   ground   uint16      cm above the box's lowest ground (base of the column)
   height   uint16      cm, column height: HAG for tree and building, 0.3 m for flat classes
+  hag      uint16      cm, max HAG of the block (the column height if the other source calls it tall)
   cls      uint8       shown class 0..4 (CLASSES)
   cls_model, cls_city  uint8, 255 = no data
   shade    uint8       dithered palette index within the class, 0..3
@@ -77,11 +78,14 @@ def flatten_water(dtm: np.ndarray, water: np.ndarray) -> tuple[np.ndarray, list[
     lab, n = ndimage.label(water, np.ones((3, 3)))
     out = dtm.copy()
     levels = []
+    sizes = ndimage.sum(water, lab, range(1, n + 1))
+    big = np.isin(lab, np.flatnonzero(sizes > 50_000) + 1)  # the rivers: one pool level
+    pool = float(np.median(dtm[big])) if big.any() else None
     for i, sl in enumerate(ndimage.find_objects(lab), start=1):
         m = lab[sl] == i
-        lvl = float(np.median(dtm[sl][m]))
+        lvl = pool if (pool is not None and sizes[i - 1] > 50_000) else float(np.median(dtm[sl][m]))
         out[sl][m] = lvl
-        if m.sum() > 1000:
+        if m.sum() > 1000 and round(lvl, 2) not in levels:
             levels.append(round(lvl, 2))
     return out, levels
 
@@ -112,6 +116,7 @@ def bake(b: int, px: dict[str, np.ndarray], rng: np.random.Generator) -> dict[st
     height = np.where(deck, DECK_M, height)
     out["ground_m"] = ground.ravel()
     out["height_m"] = height.ravel()
+    out["hag_m"] = np.minimum(np.where(deck, DECK_M, hag_tree), BUILDING_HAG_CAP).ravel()  # for the other source
 
     rgb = np.stack([mean(px["naip"][i]) for i in range(3)], -1)
     out["rgb"] = np.clip(np.rint(rgb), 0, 255).astype("uint8").reshape(-1, 3)
@@ -154,6 +159,7 @@ def write_web(v: dict[str, np.ndarray], gmin: float, extra: dict, b: int) -> dic
         ("cell", "uint16", 2, np.stack([v["col"], v["row"]], 1)),
         ("ground", "uint16", 1, np.clip(np.rint((v["ground_m"] - gmin) * 100), 0, 65535).astype("uint16")),
         ("height", "uint16", 1, np.clip(np.rint(v["height_m"] * 100), 0, 65535).astype("uint16")),
+        ("hag", "uint16", 1, np.clip(np.rint(v["hag_m"] * 100), 0, 65535).astype("uint16")),
         ("cls", "uint8", 1, v["cls"]),
         ("cls_model", "uint8", 1, v["cls_model"]),
         ("cls_city", "uint8", 1, v["cls_city"]),

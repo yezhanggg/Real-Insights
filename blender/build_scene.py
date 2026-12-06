@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import sys
 from pathlib import Path
 
@@ -431,3 +432,5 @@ def export_gltf(out: Path, d, size: float) -> None:
 
 if __name__ == "__main__":
     main()
+    sys.stdout.flush()
+    os._exit(0)  # bpy as a module can segfault while the interpreter tears down, after the work is saved

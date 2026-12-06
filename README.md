@@ -1,5 +1,7 @@
 # Pixel Axon: Mount Washington, Pittsburgh
 
+![The exploded stack, rendered in Blender at explode 0.8](docs/hero.jpg)
+
 One square kilometre of Pittsburgh drawn as an exploded axonometric. Every 0.6 m aerial-photo
 pixel is lifted to its lidar height, given a land-cover class, and the classes are pulled apart
 into floating layers. The top layer shows the pixels where two land-cover maps disagree.
@@ -103,6 +105,7 @@ python prep/06_fuse.py && python prep/07_bake.py
 cd web && npm install && npm run dev     # needs web/public/data from 07_bake.py
 npm run build                            # static site in web/dist (relative paths, works from any folder)
 node tools/shoot.mjs                     # screenshots of each view, with `vite preview` running
+node tools/pack-artifact.mjs             # dist-artifact/: the .bin files as base64 text, for hosts that serve no binaries
 ```
 
 - **Controls.**

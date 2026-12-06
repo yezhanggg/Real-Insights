@@ -9,3 +9,5 @@ web/dist/
 web/public/data/
 .DS_Store
 .venv-blender/
+*.blend
+*.blend1

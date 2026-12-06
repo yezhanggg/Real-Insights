@@ -1,0 +1,22 @@
+# Data pipeline (prep/). Blender is separate: see README, "Blender".
+name: pixel-axon
+channels: [conda-forge]
+dependencies:
+  - python=3.12
+  - numpy>=2
+  - scipy
+  - rasterio>=1.4
+  - pyproj
+  - shapely
+  - matplotlib
+  - pillow
+  - requests
+  - pip
+  - pip:
+      - pystac-client
+      - planetary-computer
+      - laspy>=2.5
+      - lazrs
+      - opensimplex
+# Only for prep/05_model.py without --standin (the U-Net ensemble), on the machine with the weights:
+#   torch, segmentation-models-pytorch, and the YZ-MUSA-FINAL checkout (MUSA_REPO).

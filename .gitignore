@@ -11,3 +11,4 @@ web/public/data/
 .venv-blender/
 *.blend
 *.blend1
+web/dist-artifact/

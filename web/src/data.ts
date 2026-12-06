@@ -17,6 +17,7 @@ export type Meta = {
   explode: { gap_m: number; terrain_exploded: number; flat_height_m: number };
   jitter: { height_m: number; brightness: number };
   terrain: { file: string; cols: number; rows: number; cell_m: number };
+  voxels_file?: string; // voxels.bin, or voxels.b64.txt where the host serves no binary files
   photo: { file: string; px: number; pixel_m: number };
   landmarks: Record<string, [number, number, number][]>;
   sources: {
@@ -67,7 +68,12 @@ async function fetchBytes(url: string, onBytes: (n: number) => void): Promise<Ar
     out.set(p, o);
     o += p.length;
   }
-  return out.buffer;
+  if (!url.endsWith(".b64.txt")) return out.buffer;
+  // a host that serves no binary files gets the same bytes as base64 text (tools/pack-artifact.mjs)
+  const bin = atob(new TextDecoder().decode(out));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes.buffer;
 }
 
 function view(buf: ArrayBuffer, f: Field) {
@@ -126,8 +132,9 @@ export async function loadData(onProgress: (got: number, total: number) => void)
   const terBytes = meta.terrain.cols * meta.terrain.rows * 2;
   const total = voxBytes + terBytes;
   let got = 0;
-  const tick = (n: number) => onProgress((got += n), total);
-  const [vb, tb] = await Promise.all([fetchBytes(BASE + "voxels.bin", tick), fetchBytes(BASE + meta.terrain.file, tick)]);
+  const scale = meta.voxels_file?.endsWith(".b64.txt") ? 0.75 : 1; // base64 text is 4/3 the bytes
+  const tick = (n: number) => onProgress(Math.min((got += n * scale), total), total);
+  const [vb, tb] = await Promise.all([fetchBytes(BASE + (meta.voxels_file ?? "voxels.bin"), tick), fetchBytes(BASE + meta.terrain.file, tick)]);
   const all = pack(vb, meta);
   const ghost = pack(vb, meta, (_i, f) => (f & 3) !== 0);
   const ghostIndex = new Map<number, number>();

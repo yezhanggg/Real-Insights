@@ -18,6 +18,13 @@ function columnGeometry(): THREE.BufferGeometry {
   return box;
 }
 
+/** A unit quad facing +z, turned to face the camera in the shader and cut to a round dot. */
+function dotGeometry(): THREE.BufferGeometry {
+  const q = new THREE.PlaneGeometry(1, 1);
+  q.deleteAttribute("uv");
+  return q;
+}
+
 const COLOR_MODE = { palette: 0, true: 1, false: 2 } as const;
 
 export function makeUniforms(meta: Meta) {
@@ -36,6 +43,8 @@ export function makeUniforms(meta: Meta) {
     uJitter: { value: 1 },
     uColorMode: { value: 0 },
     uGhost: { value: 0 },
+    uDots: { value: 1 },
+    uPx: { value: 1 },
     uVisible: { value: [1, 1, 1, 1, 1, 1, 1] },
     uPalette: { value: palette },
     uCore: { value: new THREE.Color(meta.disagree.core) },
@@ -44,8 +53,9 @@ export function makeUniforms(meta: Meta) {
 }
 
 export function VoxelMesh({ data, meta, ghost = false }: { data: VoxelData; meta: Meta; ghost?: boolean }) {
+  const shape = useStore((s) => s.shape);
   const { mesh, uniforms } = useMemo(() => {
-    const base = columnGeometry();
+    const base = shape === "dots" ? dotGeometry() : columnGeometry();
     const geo = new THREE.InstancedBufferGeometry();
     geo.index = base.index;
     geo.setAttribute("position", base.getAttribute("position"));
@@ -58,6 +68,7 @@ export function VoxelMesh({ data, meta, ghost = false }: { data: VoxelData; meta
     geo.instanceCount = data.n;
     const uniforms = makeUniforms(meta);
     uniforms.uGhost.value = ghost ? 1 : 0;
+    uniforms.uDots.value = shape === "dots" ? 1 : 0;
     const mat = new CustomShaderMaterial({
       baseMaterial: THREE.MeshStandardMaterial,
       vertexShader: voxelVertex,
@@ -69,10 +80,11 @@ export function VoxelMesh({ data, meta, ghost = false }: { data: VoxelData; meta
     const mesh = new THREE.Mesh(geo, mat);
     mesh.frustumCulled = false; // positions are made in the shader
     return { mesh, uniforms };
-  }, [data, meta, ghost]);
+  }, [data, meta, ghost, shape]);
 
-  useFrame((_, dt) => {
+  useFrame(({ camera, size }, dt) => {
     const s = useStore.getState();
+    if (camera instanceof THREE.OrthographicCamera) uniforms.uPx.value = (camera.right - camera.left) / camera.zoom / size.width;
     uniforms.uExplode.value = s.explode;
     uniforms.uDissolve.value = s.dissolve;
     uniforms.uTime.value += dt;

@@ -94,6 +94,10 @@ python prep/06_fuse.py && python prep/07_bake.py
     it can be switched off.
   - The dissolve is curl noise, and each voxel's timing comes from its seed.
   - Reduced motion or a small screen turns the dissolve off.
+- **Dots.** Each pixel is drawn as a round dot at the top of its column, the way a lidar point
+  cloud looks. The web dot is a camera-facing disc lit as a sphere. It is 0.9 of a voxel wide but
+  never under about 1.6 screen pixels, so the stack reads as solid when zoomed out and breaks
+  into dots as you zoom in. Cubes (full-height columns) are one click away.
 - **Labels.** Labels are a 2D DOM overlay, not 3D text. Each frame the scene projects the anchor
   points and moves the labels, so they stay sharp and readable at every zoom.
 - **"How the pixels were made".** Yes, as the About sheet: six steps, the three dates
@@ -111,7 +115,7 @@ node tools/pack-artifact.mjs             # dist-artifact/: the .bin files as bas
 - **Controls.**
   - Explode slider and play (Space).
   - Layer toggles with shares.
-  - Source: model or city. Colour: classes or photo.
+  - Source: model or city. Colour: classes or photo. Pixels as: dots (the default) or cubes.
   - Views: iso, plan oblique, plan and section.
   - Noise: dissolve, jitter and screen dither.
 - **Hovering** over the disagreement layer shows both classes and whether the pixel is core or edge.
@@ -129,10 +133,10 @@ make hero    # blender/renders/hero.png + blender/export/base.glb, frames.glb
 ```
 
 - **Options.**
-  - `--explode 0..1`, `--photo 0..1` (mix the photo colour into the palette).
+  - `--explode 0..1`, `--photo 0..1` (mix the photo colour into the palette), `--shape dots|cubes`.
   - `--save scene.blend` keeps the scene to work on by hand. `--no-labels` leaves out the labels.
 - **Scene.**
-  - The voxels are points with attributes, instanced as cubes by a geometry-nodes tree.
+  - The voxels are points with attributes, instanced as dots (or cubes) by a geometry-nodes tree.
   - The tree has an Explode input, the same formula as the shader: `z·mix(1,K,E) + layer·gap·E`.
   - Changing the input in Blender re-explodes the scene.
 - **Hero still.** The still (`docs/hero.jpg`) also works as the viewer's loading image or as a

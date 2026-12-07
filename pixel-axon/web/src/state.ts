@@ -3,6 +3,7 @@ import { create } from "zustand";
 export type ColorMode = "palette" | "true" | "false";
 export type CameraPreset = "iso" | "oblique" | "plan" | "section";
 export type SourceKey = "model" | "city";
+export type Shape = "dots" | "cubes";
 
 // layers 0..6: base plate, water, hard, open, tree, building, disagreement
 export const LAYER_KEYS = ["base", "water", "hard", "open", "tree", "building", "disagree"] as const;
@@ -12,6 +13,7 @@ type State = {
   playing: boolean;
   source: SourceKey;
   color: ColorMode;
+  shape: Shape;
   dissolve: number; // m
   jitter: boolean;
   crunch: boolean; // screen-space Bayer dither
@@ -32,6 +34,7 @@ export const useStore = create<State>((set) => ({
   playing: false,
   source: "model",
   color: "palette",
+  shape: "dots",
   dissolve: reduced || small ? 0 : 60,
   jitter: true,
   crunch: false,

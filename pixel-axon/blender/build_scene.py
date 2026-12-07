@@ -49,6 +49,7 @@ def args() -> argparse.Namespace:
     ap.add_argument("--export")
     ap.add_argument("--save")
     ap.add_argument("--stride", type=int, default=1)
+    ap.add_argument("--shape", choices=["dots", "cubes"], default="dots")
     ap.add_argument("--labels", action=argparse.BooleanOptionalAction, default=True)
     return ap.parse_args(argv)
 
@@ -83,8 +84,8 @@ def point_object(name: str, co: np.ndarray, attrs: dict[str, np.ndarray], colors
 
 
 # ---------------------------------------------------------------- geometry nodes
-def voxel_nodes(name: str, explode: float, gap: float, k: float, v: float, mat: bpy.types.Material, xy_scale: float = 1.0) -> bpy.types.NodeTree:
-    """Points -> instanced columns. Explode lifts each point to its layer and flattens the terrain:
+def voxel_nodes(name: str, explode: float, gap: float, k: float, v: float, mat: bpy.types.Material, xy_scale: float = 1.0, dots: bool = True) -> bpy.types.NodeTree:
+    """Points -> instanced dots (a sphere at the top of each column, as in the web viewer) or columns. Explode lifts each point to its layer and flattens the terrain:
     z = ground * mix(1, K, Explode) + layer * Gap * Explode. Instances are not realized."""
     ng = bpy.data.node_groups.new(name, "GeometryNodeTree")
     io = ng.interface
@@ -123,25 +124,36 @@ def voxel_nodes(name: str, explode: float, gap: float, k: float, v: float, mat: 
     comb = N.new("ShaderNodeCombineXYZ")
     L.new(sep.outputs["X"], comb.inputs["X"])
     L.new(sep.outputs["Y"], comb.inputs["Y"])
+    if dots:  # the dot sits on top of the column: + max(h, radius)
+        z = math_node("ADD", z, math_node("MAXIMUM", attr("h"), math_node("MULTIPLY", gi.outputs["Voxel"], 0.45 * xy_scale)))
     L.new(z, comb.inputs["Z"])
     setp = N.new("GeometryNodeSetPosition")
     L.new(gi.outputs["Geometry"], setp.inputs["Geometry"])
     L.new(comb.outputs[0], setp.inputs["Position"])
 
-    cube = N.new("GeometryNodeMeshCube")
-    cube.inputs["Size"].default_value = (1, 1, 1)
-    tr = N.new("GeometryNodeTransform")
-    tr.inputs["Translation"].default_value = (0, 0, 0.5)  # base on the point
-    L.new(cube.outputs["Mesh"], tr.inputs["Geometry"])
-
     sc = N.new("ShaderNodeCombineXYZ")
-    vxy = math_node("MULTIPLY", gi.outputs["Voxel"], xy_scale)
-    L.new(vxy, sc.inputs["X"])
-    L.new(vxy, sc.inputs["Y"])
-    L.new(attr("h"), sc.inputs["Z"])
+    if dots:
+        ico = N.new("GeometryNodeMeshIcoSphere")
+        ico.inputs["Radius"].default_value = 0.5
+        ico.inputs["Subdivisions"].default_value = 2
+        tr = N.new("GeometryNodeSetShadeSmooth")
+        L.new(ico.outputs["Mesh"], tr.inputs["Geometry"])
+        d = math_node("MULTIPLY", gi.outputs["Voxel"], 0.9 * xy_scale)
+        for ax in "XYZ":
+            L.new(d, sc.inputs[ax])
+    else:
+        cube = N.new("GeometryNodeMeshCube")
+        cube.inputs["Size"].default_value = (1, 1, 1)
+        tr = N.new("GeometryNodeTransform")
+        tr.inputs["Translation"].default_value = (0, 0, 0.5)  # base on the point
+        L.new(cube.outputs["Mesh"], tr.inputs["Geometry"])
+        vxy = math_node("MULTIPLY", gi.outputs["Voxel"], xy_scale)
+        L.new(vxy, sc.inputs["X"])
+        L.new(vxy, sc.inputs["Y"])
+        L.new(attr("h"), sc.inputs["Z"])
     inst = N.new("GeometryNodeInstanceOnPoints")
     L.new(setp.outputs["Geometry"], inst.inputs["Points"])
-    L.new(tr.outputs["Geometry"], inst.inputs["Instance"])
+    L.new(tr.outputs[0], inst.inputs["Instance"])
     L.new(sc.outputs[0], inst.inputs["Scale"])
     setm = N.new("GeometryNodeSetMaterial")  # the cube made here has no material of its own
     setm.inputs["Material"].default_value = mat
@@ -292,13 +304,13 @@ def main() -> None:
 
     vox = point_object("voxels", co, {"h": h, "layer": cls + 1.0, "cls": cls, "shade": shade, "seed": d["seed"][keep] / 255}, {"photo": photo})
     vmat = voxel_material(palette_image(d["palette"]), a.photo)
-    add_modifier(vox, voxel_nodes("PixelAxonVoxels", a.explode, gap, k, Vs, vmat))
+    add_modifier(vox, voxel_nodes("PixelAxonVoxels", a.explode, gap, k, Vs, vmat, dots=a.shape == "dots"))
     vox.data.materials.append(vmat)
 
     g = (flags & 3) != 0
     ghost = point_object("disagreement", co[g], {"h": np.full(g.sum(), 1.2), "layer": np.full(g.sum(), 6.0), "core": (flags[g] & 1).astype("float32")}, {})
     gmat = ghost_material()
-    add_modifier(ghost, voxel_nodes("PixelAxonGhost", a.explode, gap, k, Vs, gmat, 0.86))
+    add_modifier(ghost, voxel_nodes("PixelAxonGhost", a.explode, gap, k, Vs, gmat, 0.86, dots=a.shape == "dots"))
     ghost.data.materials.append(gmat)
 
     # frames, leader lines, labels

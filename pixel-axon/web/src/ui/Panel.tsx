@@ -1,5 +1,5 @@
 import type { Data } from "../data";
-import { type CameraPreset, type ColorMode, LAYER_KEYS, useStore } from "../state";
+import { type CameraPreset, type ColorMode, LAYER_KEYS, type Shape, useStore } from "../state";
 import { startPlay } from "../scene/Scene";
 import { layerName, layerShare } from "../scene/Stack";
 
@@ -108,6 +108,16 @@ export function Panel({ data, onAbout }: { data: Data; onAbout: () => void }) {
             ["false", "False"],
           ]}
           onChange={(v) => s.set({ color: v })}
+        />
+        <Seg<Shape>
+          id="shape"
+          label="Pixels as"
+          value={s.shape}
+          options={[
+            ["dots", "Dots"],
+            ["cubes", "Cubes"],
+          ]}
+          onChange={(v) => s.set({ shape: v })}
         />
       </section>
 

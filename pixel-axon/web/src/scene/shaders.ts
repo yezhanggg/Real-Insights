@@ -86,12 +86,15 @@ uniform float uSource;     // 0 model, 1 city
 uniform float uJitter;     // 0 / 1
 uniform float uColorMode;  // 0 palette, 1 true, 2 false
 uniform float uGhost;      // 1 for the disagreement mesh
+uniform float uDots;       // 1: a round dot at the top of the column, 0: the column itself
+uniform float uPx;         // world metres per screen pixel
 uniform float uVisible[7];
 uniform vec3 uPalette[20];
 uniform vec3 uCore;
 uniform vec3 uEdge;
 
 varying vec3 vColor;
+varying vec2 vDot;
 
 ${NOISE}
 
@@ -123,11 +126,21 @@ void main() {
   vec3 home = vec3((aCell.x + 0.5) * uV, g * mix(1.0, uTerrainK, e) + layer * uGap * e, (aCell.y + 0.5) * uV);
   float s = uGhost > 0.5 ? 0.86 * vis : 1.0;  // disagreement tiles grow in as they fade in
   vec3 p = position * vec3(uV * s, h * vis, uV * s) + home;
+  vDot = position.xy * 2.0;
+  if (uDots > 0.5) {
+    // a dot of 0.9 voxel at the top of the column, facing the camera (the model matrix is identity)
+    float r = max(0.45 * uV, 0.8 * uPx) * s;  // never under ~1.6 px, so the stack stays solid zoomed out
+    vec3 centre = home + vec3(0.0, max(h, r) * vis, 0.0);
+    vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+    vec3 up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+    p = centre + (right * position.x + up * position.y) * 2.0 * r;
+  }
 
   // dissolve: strongest halfway, zero when assembled and when fully exploded
   float d = sin(3.14159265 * e);
   if (uDissolve > 0.0 && d > 0.002) {
-    p += curlNoise(home * 0.004 + vec3(0.0, uTime * 0.05, seed * 4.0)) * uDissolve * d * (0.4 + seed);
+    vec3 drift = curlNoise(home * 0.004 + vec3(0.0, uTime * 0.05, seed * 4.0)) * uDissolve * d * (0.4 + seed);
+    p += drift;
   }
   if (vis <= 0.001) p = vec3(0.0, -1.0e5, 0.0);
 
@@ -149,8 +162,16 @@ void main() {
 
 export const voxelFragment = /* glsl */ `
 uniform float uGhost;
+uniform float uDots;
 varying vec3 vColor;
+varying vec2 vDot;
 void main() {
+  if (uDots > 0.5) {
+    // round, and lit as a sphere: the normal is in view space, z towards the camera
+    float r2 = dot(vDot, vDot);
+    if (r2 > 1.0) discard;
+    csm_FragNormal = vec3(vDot, sqrt(1.0 - r2));
+  }
   csm_DiffuseColor = vec4(vColor, 1.0);
   if (uGhost > 0.5) csm_Emissive = vColor * 0.85;
 }

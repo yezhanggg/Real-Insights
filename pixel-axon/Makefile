@@ -35,4 +35,4 @@ dev:
 	cd web && npm run dev
 
 hero:
-	$(BPY) blender/build_scene.py --render blender/renders/hero.png --export blender/export
+	$(BPY) blender/build_scene.py --stride 3 --render blender/renders/hero.png --export blender/export   # 1.8 m dots, as in the viewer

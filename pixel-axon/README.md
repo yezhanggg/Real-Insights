@@ -1,6 +1,6 @@
 # Pixel Axon: Mount Washington, Pittsburgh
 
-![The exploded stack, rendered in Blender at explode 0.8](docs/hero.jpg)
+![The exploded stack as 1.8 m dots, rendered in Blender at explode 0.8](docs/hero.jpg)
 
 One square kilometre of Pittsburgh drawn as an exploded axonometric. Every 0.6 m aerial-photo
 pixel is lifted to its lidar height, given a land-cover class, and the classes are pulled apart

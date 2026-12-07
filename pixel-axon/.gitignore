@@ -1,0 +1,14 @@
+.venv/
+data/
+__pycache__/
+*.pyc
+blender/export/*.glb
+blender/renders/
+web/node_modules/
+web/dist/
+web/public/data/
+.DS_Store
+.venv-blender/
+*.blend
+*.blend1
+web/dist-artifact/

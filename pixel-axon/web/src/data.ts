@@ -1,0 +1,146 @@
+// Loads meta.json, voxels.bin and terrain.bin (written by prep/07_bake.py) and packs the
+// per-voxel fields into a few vec4 attributes, so the shader stays well under WebGL's
+// 16 vertex attributes.
+
+export type Field = { name: string; type: string; components: number; offset: number; bytes: number };
+export type Layer = { index: number; key: string; label: string; layer: number; start: number; count: number; palette: string[] };
+export type Source = { kind: string; label: string; date: string; what: string; credit?: string; gap_share?: number };
+
+export type Meta = {
+  count: number;
+  grid: { cols: number; rows: number; voxel_m: number; pixel_m: number; block: number; bbox_lonlat: number[]; crs: string };
+  ground_min_m: number;
+  fields: Field[];
+  layers: Layer[];
+  classes: string[];
+  disagree: { core: string; edge: string; ground: string };
+  explode: { gap_m: number; terrain_exploded: number; flat_height_m: number };
+  jitter: { height_m: number; brightness: number };
+  terrain: { file: string; cols: number; rows: number; cell_m: number };
+  voxels_file?: string; // voxels.bin, or voxels.b64.txt where the host serves no binary files
+  photo: { file: string; px: number; pixel_m: number };
+  landmarks: Record<string, [number, number, number][]>;
+  sources: {
+    naip?: { dates: string[]; items: string[] };
+    lidar?: { project: string; year: number; points_per_m2?: number; source: string };
+    model?: Source;
+    city?: Source;
+  };
+  stats: {
+    class_share_model: Record<string, number>;
+    class_share_city: Record<string, number>;
+    disagreement: { all: number; core: number; edge: number; edge_band_px_share: number };
+    top_confusions: { city: string; model: string; px: number }[];
+    sanity: Record<string, number>;
+    dates: { naip: string; lidar: number; model: string; city: string };
+  };
+};
+
+export type Voxels = {
+  n: number;
+  cell: Uint16Array; // col, row
+  gh: Uint16Array; // ground cm, height cm, hag cm, 0
+  klass: Uint8Array; // cls_model, cls_city, shade, flags
+  color: Uint8Array; // r, g, b, nir
+  misc: Uint8Array; // seed, jit + 128, prob, 0
+};
+
+export type Data = { meta: Meta; all: Voxels; ghost: Voxels; ghostIndex: Map<number, number>; terrain: Float32Array; photoUrl: string };
+
+const BASE = "./data/";
+
+async function fetchBytes(url: string, onBytes: (n: number) => void): Promise<ArrayBuffer> {
+  const res = await fetch(url);
+  if (!res.ok || !res.body) throw new Error(`${url}: ${res.status}`);
+  const reader = res.body.getReader();
+  const parts: Uint8Array[] = [];
+  let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value);
+    got += value.length;
+    onBytes(value.length);
+  }
+  const out = new Uint8Array(got);
+  let o = 0;
+  for (const p of parts) {
+    out.set(p, o);
+    o += p.length;
+  }
+  if (!url.endsWith(".b64.txt")) return out.buffer;
+  // a host that serves no binary files gets the same bytes as base64 text (tools/pack-artifact.mjs)
+  const bin = atob(new TextDecoder().decode(out));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes.buffer;
+}
+
+function view(buf: ArrayBuffer, f: Field) {
+  const n = f.bytes;
+  switch (f.type) {
+    case "uint16":
+      return new Uint16Array(buf, f.offset, n / 2);
+    case "int8":
+      return new Int8Array(buf, f.offset, n);
+    default:
+      return new Uint8Array(buf, f.offset, n);
+  }
+}
+
+function pack(buf: ArrayBuffer, meta: Meta, keep?: (i: number, flags: number) => boolean): Voxels {
+  const F = Object.fromEntries(meta.fields.map((f) => [f.name, view(buf, f)])) as Record<string, ArrayLike<number>>;
+  const N = meta.count;
+  const flags = F.flags;
+  const idx: number[] = [];
+  for (let i = 0; i < N; i++) if (!keep || keep(i, flags[i])) idx.push(i);
+  const n = idx.length;
+  const v: Voxels = {
+    n,
+    cell: new Uint16Array(n * 2),
+    gh: new Uint16Array(n * 4),
+    klass: new Uint8Array(n * 4),
+    color: new Uint8Array(n * 4),
+    misc: new Uint8Array(n * 4),
+  };
+  const { cell, ground, height, hag, cls_model, cls_city, shade, rgb, nir, seed, jit, prob } = F;
+  for (let k = 0; k < n; k++) {
+    const i = idx[k];
+    v.cell[k * 2] = cell[i * 2];
+    v.cell[k * 2 + 1] = cell[i * 2 + 1];
+    v.gh[k * 4] = ground[i];
+    v.gh[k * 4 + 1] = height[i];
+    v.gh[k * 4 + 2] = hag[i];
+    v.klass[k * 4] = cls_model[i];
+    v.klass[k * 4 + 1] = cls_city[i];
+    v.klass[k * 4 + 2] = shade[i];
+    v.klass[k * 4 + 3] = flags[i];
+    v.color[k * 4] = rgb[i * 3];
+    v.color[k * 4 + 1] = rgb[i * 3 + 1];
+    v.color[k * 4 + 2] = rgb[i * 3 + 2];
+    v.color[k * 4 + 3] = nir[i];
+    v.misc[k * 4] = seed[i];
+    v.misc[k * 4 + 1] = jit[i] + 128;
+    v.misc[k * 4 + 2] = prob[i];
+  }
+  return v;
+}
+
+export async function loadData(onProgress: (got: number, total: number) => void): Promise<Data> {
+  const meta: Meta = await (await fetch(BASE + "meta.json")).json();
+  const voxBytes = meta.fields.reduce((s, f) => s + f.bytes + ((4 - (f.bytes % 4)) % 4), 0);
+  const terBytes = meta.terrain.cols * meta.terrain.rows * 2;
+  const total = voxBytes + terBytes;
+  let got = 0;
+  const scale = meta.voxels_file?.endsWith(".b64.txt") ? 0.75 : 1; // base64 text is 4/3 the bytes
+  const tick = (n: number) => onProgress(Math.min((got += n * scale), total), total);
+  const [vb, tb] = await Promise.all([fetchBytes(BASE + (meta.voxels_file ?? "voxels.bin"), tick), fetchBytes(BASE + meta.terrain.file, tick)]);
+  const all = pack(vb, meta);
+  const ghost = pack(vb, meta, (_i, f) => (f & 3) !== 0);
+  const ghostIndex = new Map<number, number>();
+  for (let k = 0; k < ghost.n; k++) ghostIndex.set(ghost.cell[k * 2 + 1] * meta.grid.cols + ghost.cell[k * 2], k);
+  const t16 = new Uint16Array(tb);
+  const terrain = new Float32Array(t16.length);
+  for (let i = 0; i < t16.length; i++) terrain[i] = t16[i] / 100;
+  return { meta, all, ghost, ghostIndex, terrain, photoUrl: BASE + meta.photo.file };
+}

@@ -41,6 +41,10 @@
   ],
   "rewrites": [
     {
+      "source": "/pixel-axon",
+      "destination": "/pixel-axon/index.html"
+    },
+    {
       "source": "/api/data/:name",
       "destination": "/api/data?path=:name"
     },
@@ -61,7 +65,7 @@
       "destination": "/api/wellknown"
     },
     {
-      "source": "/((?!api/|data/|assets/|feed.xml|sitemap.xml|favicon.svg|og.png|robots.txt|mcp|\\.well-known/).*)",
+      "source": "/((?!api/|data/|assets/|pixel-axon|feed.xml|sitemap.xml|favicon.svg|og.png|robots.txt|mcp|\\.well-known/).*)",
       "destination": "/index.html"
     }
   ]

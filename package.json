@@ -14,7 +14,8 @@
     "test": "npm run content && vitest run",
     "typecheck": "tsc --noEmit",
     "new-post": "node scripts/new-post.mjs",
-    "editors": "node scripts/fetch-editors.mjs"
+    "editors": "node scripts/fetch-editors.mjs",
+    "pixel-axon": "npm --prefix pixel-axon/web ci && npm --prefix pixel-axon/web run build && rm -rf public/pixel-axon && cp -R pixel-axon/web/dist public/pixel-axon"
   },
   "engines": {
     "node": ">=20"

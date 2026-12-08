@@ -150,3 +150,10 @@ make hero    # blender/renders/hero.png + blender/export/base.glb, frames.glb
 - Simplex noise after Stefan Gustavson and Ashima Arts (MIT).
 - Three.js, React Three Fiber, drei, postprocessing, N8AO.
 - Pipeline, model and drawing: Ye Zhang, 2026.
+
+## On the Vision REAL site
+
+The viewer is served at [vision-real.vercel.app/pixel-axon](https://vision-real.vercel.app/pixel-axon) and linked from the
+site header. It is a separate app, built ahead of time and committed: after `make data` (which writes
+`web/public/data/`), run `npm run pixel-axon` at the repo root. That builds `web/` with base `/pixel-axon/` into
+`public/pixel-axon/`; commit that folder. `vercel.json` keeps the main site's catch-all route away from `/pixel-axon`.

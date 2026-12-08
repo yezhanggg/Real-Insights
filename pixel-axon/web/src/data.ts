@@ -47,7 +47,8 @@ export type Voxels = {
 
 export type Data = { meta: Meta; all: Voxels; ghost: Voxels; ghostIndex: Map<number, number>; terrain: Float32Array; photoUrl: string };
 
-const BASE = "./data/";
+// BASE_URL is "./" by default, or "/pixel-axon/" when built for the Vision REAL site (npm run pixel-axon).
+const BASE = `${import.meta.env.BASE_URL}data/`;
 
 async function fetchBytes(url: string, onBytes: (n: number) => void): Promise<ArrayBuffer> {
   const res = await fetch(url);

@@ -90,13 +90,10 @@ function glassMaterial(back = false) {
 vec3 cyDir = normalize(vCyLocal);
 float cyLat = asin(clamp(cyDir.y, -1.0, 1.0));
 float cyLon = atan(cyDir.x, cyDir.z);
-float cyGrid = max(cyberLine(cyLat * 18.0 / PI), cyberLine(cyLon * 18.0 / PI));
 float cyMajor = max(cyberLine(cyLat * 6.0 / PI), cyberLine(cyLon * 6.0 / PI));
-float cyScan = exp(-pow((cyDir.y - sin(uTime * 0.4) * 0.9) * 60.0, 2.0));
 float cyRim = pow(1.0 - saturate(abs(dot(normalize(normal), normalize(vViewPosition)))), 2.4);
-${back ? "diffuseColor.a = clamp(cyGrid * 0.16 + cyMajor * 0.1, 0.0, 0.3);" : `totalEmissiveRadiance += vec3(0.48, 0.3, 0.95) * cyRim * 0.35;
-totalEmissiveRadiance += vec3(0.13, 0.83, 0.93) * cyScan * 0.25;
-diffuseColor.a = clamp(0.025 + cyRim * 0.28 + cyGrid * 0.42 + cyMajor * 0.25 + cyScan * 0.25, 0.0, 0.9);`}`,
+${back ? "diffuseColor.a = clamp(cyMajor * 0.08, 0.0, 0.2);" : `totalEmissiveRadiance += vec3(0.48, 0.3, 0.95) * cyRim * 0.25;
+diffuseColor.a = clamp(0.015 + cyRim * 0.22 + cyMajor * 0.22, 0.0, 0.6);`}`,
     );
   };
   return mat;
@@ -155,8 +152,8 @@ function DataNetwork({ reduced }) {
     }
     const nodes = [];
     for (const p of land) {
-      if (nodes.length >= 34) break;
-      if (nodes.every((n) => n.distanceTo(p) > 0.3)) nodes.push(p);
+      if (nodes.length >= 18) break;
+      if (nodes.every((n) => n.distanceTo(p) > 0.4)) nodes.push(p);
     }
     const pairs = new Set();
     const arcs = [];
@@ -165,7 +162,7 @@ function DataNetwork({ reduced }) {
         .map((b, j) => ({ j, d: a.distanceTo(b) }))
         .filter((x) => x.j !== i)
         .sort((x, y) => x.d - y.d)
-        .slice(0, 2 + (rand() < 0.3 ? 1 : 0));
+        .slice(0, 1 + (rand() < 0.4 ? 1 : 0));
       for (const { j } of near) {
         const key = i < j ? `${i}-${j}` : `${j}-${i}`;
         if (pairs.has(key)) continue;
@@ -177,7 +174,7 @@ function DataNetwork({ reduced }) {
     const curves = arcs.map(([i, j]) => {
       const a = nodes[i],
         b = nodes[j];
-      const lift = 0.02 + a.distanceTo(b) * 0.12;
+      const lift = 0.01 + a.distanceTo(b) * 0.05;
       const pts = [];
       for (let k = 0; k <= SEG; k++) {
         const t = k / SEG;
@@ -192,7 +189,7 @@ function DataNetwork({ reduced }) {
     lineGeo.setAttribute("position", new Float32BufferAttribute(linePos, 3));
     const nodeGeo = new BufferGeometry();
     nodeGeo.setAttribute("position", new Float32BufferAttribute(nodes.flatMap((n) => [n.x * R, n.y * R, n.z * R]), 3));
-    const P = 26;
+    const P = 10;
     const pulses = Array.from({ length: P }, () => ({ c: Math.floor(rand() * curves.length), t: rand(), v: 0.18 + rand() * 0.3 }));
     const pulseGeo = new BufferGeometry();
     pulseGeo.setAttribute("position", new Float32BufferAttribute(new Float32Array(P * 3), 3));
@@ -221,13 +218,13 @@ function DataNetwork({ reduced }) {
   return (
     <group>
       <lineSegments geometry={net.lineGeo} renderOrder={6}>
-        <lineBasicMaterial color="#8b5cf6" transparent opacity={0.6} depthWrite={false} />
+        <lineBasicMaterial color="#8b5cf6" transparent opacity={0.35} depthWrite={false} />
       </lineSegments>
       <points geometry={net.nodeGeo} renderOrder={6}>
-        <pointsMaterial size={7} sizeAttenuation={false} map={dot} color="#6d28d9" transparent alphaTest={0.02} depthWrite={false} />
+        <pointsMaterial size={5} sizeAttenuation={false} map={dot} color="#6d28d9" transparent alphaTest={0.02} depthWrite={false} />
       </points>
       <points geometry={net.pulseGeo} renderOrder={6}>
-        <pointsMaterial size={10} sizeAttenuation={false} map={dot} color="#06b6d4" transparent alphaTest={0.02} depthWrite={false} />
+        <pointsMaterial size={7} sizeAttenuation={false} map={dot} color="#8b5cf6" transparent alphaTest={0.02} depthWrite={false} />
       </points>
     </group>
   );
@@ -254,74 +251,34 @@ function comet(R, dir, color) {
 }
 
 /**
- * Two thin instrument rings around the globe. A plain circle turning on its own axis looks still, so each ring
- * also swings slowly around the vertical, like a gyroscope, and carries a point of light that runs along it.
+ * One thin ring around the globe. A plain circle turning on its own axis looks still, so it also swings slowly around
+ * the vertical, like a gyroscope, and carries a point of light that runs along it.
  */
 function OrbitRings({ reduced }) {
-  const swingA = useRef(null),
-    swingB = useRef(null),
-    ticksA = useRef(null),
-    runA = useRef(null),
-    runB = useRef(null);
+  const swing = useRef(null),
+    run = useRef(null);
   const dot = useMemo(getDotTexture, []);
-  const ticks = useMemo(() => {
-    const pos = [];
-    const R = 2.78;
-    for (let i = 0; i < 96; i++) {
-      const a = (i / 96) * Math.PI * 2;
-      const len = i % 8 === 0 ? 0.09 : 0.035;
-      pos.push(Math.cos(a) * R, Math.sin(a) * R, 0, Math.cos(a) * (R + len), Math.sin(a) * (R + len), 0);
-    }
-    const g = new BufferGeometry();
-    g.setAttribute("position", new Float32BufferAttribute(pos, 3));
-    return g;
-  }, []);
-  const cometA = useMemo(() => comet(2.78, 1, "#7c3aed"), []);
-  const cometB = useMemo(() => comet(3.05, -1, "#06b6d4"), []);
+  const light = useMemo(() => comet(2.78, 1, "#7c3aed"), []);
   useFrame((_, delta) => {
-    if (reduced || !swingA.current) return;
+    if (reduced || !swing.current) return;
     const dt = Math.min(delta, 0.05);
-    swingA.current.rotation.y += dt * 0.14;
-    swingB.current.rotation.y -= dt * 0.1;
-    ticksA.current.rotation.z += dt * 0.05;
-    runA.current.rotation.z += dt * 0.45;
-    runB.current.rotation.z -= dt * 0.32;
+    swing.current.rotation.y += dt * 0.12;
+    run.current.rotation.z += dt * 0.4;
   });
   return (
-    <group>
-      <group ref={swingA}>
-        <group rotation={[1.2, 0.25, 0]}>
-          <mesh>
-            <torusGeometry args={[2.78, 0.0045, 6, 220]} />
-            <meshBasicMaterial color="#a78bfa" transparent opacity={0.6} depthWrite={false} />
-          </mesh>
-          <lineSegments ref={ticksA} geometry={ticks}>
-            <lineBasicMaterial color="#c4b5fd" transparent opacity={0.7} depthWrite={false} />
-          </lineSegments>
-          <group ref={runA}>
-            <line geometry={cometA.tail}>
-              <lineBasicMaterial vertexColors transparent depthWrite={false} />
-            </line>
-            <points geometry={cometA.head}>
-              <pointsMaterial size={11} sizeAttenuation={false} map={dot} color="#7c3aed" transparent alphaTest={0.02} depthWrite={false} />
-            </points>
-          </group>
-        </group>
-      </group>
-      <group ref={swingB}>
-        <group rotation={[1.45, -0.45, 0.3]}>
-          <mesh>
-            <torusGeometry args={[3.05, 0.003, 6, 220]} />
-            <meshBasicMaterial color="#22d3ee" transparent opacity={0.4} depthWrite={false} />
-          </mesh>
-          <group ref={runB} rotation={[0, 0, 2.4]}>
-            <line geometry={cometB.tail}>
-              <lineBasicMaterial vertexColors transparent depthWrite={false} />
-            </line>
-            <points geometry={cometB.head}>
-              <pointsMaterial size={11} sizeAttenuation={false} map={dot} color="#06b6d4" transparent alphaTest={0.02} depthWrite={false} />
-            </points>
-          </group>
+    <group ref={swing}>
+      <group rotation={[1.2, 0.25, 0]}>
+        <mesh>
+          <torusGeometry args={[2.78, 0.003, 6, 220]} />
+          <meshBasicMaterial color="#a78bfa" transparent opacity={0.35} depthWrite={false} />
+        </mesh>
+        <group ref={run}>
+          <line geometry={light.tail}>
+            <lineBasicMaterial vertexColors transparent opacity={0.6} depthWrite={false} />
+          </line>
+          <points geometry={light.head}>
+            <pointsMaterial size={7} sizeAttenuation={false} map={dot} color="#7c3aed" transparent alphaTest={0.02} depthWrite={false} />
+          </points>
         </group>
       </group>
     </group>
@@ -456,11 +413,11 @@ function Coastlines({ ghost = false }) {
   }, []);
   return ghost ? (
     <lineSegments geometry={geo} renderOrder={1}>
-      <lineBasicMaterial color="#a78bfa" transparent opacity={0.2} depthTest={false} depthWrite={false} />
+      <lineBasicMaterial color="#a78bfa" transparent opacity={0.1} depthTest={false} depthWrite={false} />
     </lineSegments>
   ) : (
     <lineSegments geometry={geo} renderOrder={5}>
-      <lineBasicMaterial color="#6d28d9" transparent opacity={0.85} depthWrite={false} />
+      <lineBasicMaterial color="#6d28d9" transparent opacity={0.6} depthWrite={false} />
     </lineSegments>
   );
 }
@@ -738,7 +695,6 @@ const css = `
 .orbit-delivery .hero{width:100%;position:relative}
 .orbit-delivery .hero-copy{position:relative;z-index:3;width:fit-content;max-width:calc(100% - 2 * var(--gutter));margin-left:var(--gutter);padding-top:clamp(4px,3.4vh,46px);pointer-events:none}
 .orbit-delivery .visual-column{position:absolute;inset:0;z-index:1}
-.orbit-delivery .visual-column::before{content:'';position:absolute;inset:4% 2% 0 8%;background-image:linear-gradient(#7c3aed17 1px,transparent 1px),linear-gradient(90deg,#7c3aed17 1px,transparent 1px);background-size:44px 44px;-webkit-mask-image:radial-gradient(ellipse at 50% 100%,#000 18%,transparent 62%);mask-image:radial-gradient(ellipse at 50% 100%,#000 18%,transparent 62%);pointer-events:none}
 .orbit-delivery .planet-stage{height:100%;width:100%;position:relative;cursor:grab;touch-action:none;user-select:none;outline:none}
 .orbit-delivery .planet-stage:focus-visible{outline:1px dashed #c4b5fd;outline-offset:-15px;border-radius:36px}
 .orbit-delivery .planet-stage.dragging{cursor:grabbing}
@@ -761,7 +717,6 @@ const css = `
   .orbit-delivery .hero{display:flex;flex-direction:column}
   .orbit-delivery .hero-copy{padding-top:clamp(6px,2.4vh,40px)}
   .orbit-delivery .visual-column{position:relative;inset:auto;flex:1;min-height:clamp(250px,76vw,640px);margin-top:clamp(8px,2vh,28px)}
-  .orbit-delivery .visual-column::before{inset:0 0 0 0}
 }
 @media(max-width:539px){.orbit-delivery .hero-statement{letter-spacing:.2em}}
 

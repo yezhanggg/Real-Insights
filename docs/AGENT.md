@@ -16,6 +16,8 @@ The model works in a tool-calling loop, up to 5 rounds per question. There are t
 | `rank_features(layer, field, order, limit, bbox?)` | The highest or lowest features by a numeric field, each with a center point |
 | `geocode(query)` | Coordinates for a place name or address ([Photon](https://photon.komoot.io), OpenStreetMap) |
 
+**Place tools**, the MCP server's own (`src/core/mcp.ts`), so the map's assistant answers about any U.S. place the way a connected model does: `search_places`, `get_place`, `compare_places`, `screen_places`, `top_places`, `get_series`, `find_edges`. Datasheets and comparisons are shortened for the model's context but keep each figure's source, year, margin and benchmarks; the number check counts them as sources.
+
 **Map tools**, which are validated on the server and carried out in the browser:
 
 | Tool | Effect |
@@ -23,10 +25,11 @@ The model works in a tool-calling loop, up to 5 rounds per question. There are t
 | `fly_to(lng, lat, zoom, pitch, bearing, name)` | Moves the camera |
 | `show_layers(ids)` | Sets which datasets are on (unknown ids are dropped) |
 | `drop_pins([{lng, lat, label}])` | Up to 8 labeled pins |
+| `show_place(place?, boundaries?)` | Opens a place's datasheet and Visions in the side panel, outlines it and flies there; `boundaries` switches the outlines (state, county, town, zip, tract or off). Only real place tokens are accepted |
 
 The reply comes back as `{ text, actions[], unverified[] }`. The page carries out the actions and shows each one as a small chip under the answer, such as "Moved the map to University City". Clicking a chip replays it.
 
-The box itself is ported from VisionPitts-Chat (see [DESIGN.md](DESIGN.md#ask-the-map-the-chat-box)). Typed text that reads like a place goes to the free Photon map search first, and only questions reach the model, which saves tokens.
+The box itself is ported from VisionPitts-Chat (see [DESIGN.md](DESIGN.md#ask-the-map-the-chat-box)). Typed text that reads like a place goes to the site's place data (picking a state, county, city, ZIP or tract opens its datasheet beside the map) and to the free Photon map search (addresses). Only questions reach the model, which saves tokens.
 
 The function also tells the model where the reader is: the map center and zoom, and which datasets are on. So questions like "what am I looking at?" work.
 

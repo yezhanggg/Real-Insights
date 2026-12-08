@@ -1,0 +1,74 @@
+# Where the place data comes from. One entry per source; every value on a place page names one of these ids.
+# The pipeline (pipeline/realinsights/sources/) fills the vintage it actually loaded into each release; this file is
+# the human description. `next` is shown on Story closing cards and the data page, so keep it plain.
+- id: acs5
+  name: Census ACS 5-year
+  publisher: U.S. Census Bureau
+  url: https://www.census.gov/programs-surveys/acs
+  license: Public domain (U.S. government work)
+  cadence: Yearly
+  next: Typically December. The next 5-year release covers 2021–2025.
+  note: Survey estimates with margins of error (90% level). Small areas, like tracts, carry wide margins.
+
+- id: pep
+  name: Census Population Estimates
+  publisher: U.S. Census Bureau
+  url: https://www.census.gov/programs-surveys/popest.html
+  license: Public domain (U.S. government work)
+  cadence: Yearly
+  next: Counties in spring, cities and towns in late spring.
+  note: Yearly estimates of population on July 1, from the 2020 Census forward.
+
+- id: bps
+  name: Census Building Permits Survey
+  publisher: U.S. Census Bureau
+  url: https://www.census.gov/construction/bps/
+  license: Public domain (U.S. government work)
+  cadence: Monthly, with yearly totals
+  next: Yearly totals for the past year arrive in spring.
+  note: Homes authorized by building permits where a permit office reports to the Census. Some offices report only part of the year; a few don't report at all.
+
+- id: lodes
+  name: Census LEHD LODES
+  publisher: U.S. Census Bureau, Longitudinal Employer-Household Dynamics
+  url: https://lehd.ces.census.gov/data/
+  license: Public domain (U.S. government work)
+  cadence: Yearly
+  next: Usually in the fall, for the year before last.
+  note: Jobs by workplace census block, from state unemployment-insurance wage records, with noise added to protect employers. Small areas can be off by a few jobs; self-employment is not counted.
+
+- id: bea
+  name: BEA regional accounts
+  publisher: U.S. Bureau of Economic Analysis
+  url: https://apps.bea.gov/regional/downloadzip.htm
+  license: Public domain (U.S. government work)
+  cadence: Yearly
+  next: County GDP each December; county personal income each November.
+  note: GDP by county (CAGDP1) and personal income (CAINC1). BEA combines some Virginia independent cities with nearby counties, and Connecticut's planning regions start in 2024.
+
+- id: cpi
+  name: BLS Consumer Price Index (CPI-U)
+  publisher: U.S. Bureau of Labor Statistics, via FRED
+  url: https://fred.stlouisfed.org/series/CPIAUCNS
+  license: Public domain (U.S. government work)
+  cadence: Monthly
+  next: Mid-month, for the month before.
+  note: Used only to restate dollars in today's money ("after inflation"). Yearly averages of the U.S. city average, all items, not seasonally adjusted.
+
+- id: gazetteer
+  name: Census Gazetteer files
+  publisher: U.S. Census Bureau
+  url: https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.html
+  license: Public domain (U.S. government work)
+  cadence: Yearly
+  next: With each year's boundary update.
+  note: Names, land area and interior points for every state, county, place, county subdivision, ZCTA and tract.
+
+- id: derived
+  name: Computed by Vision REAL
+  publisher: Vision REAL
+  url: https://vision-real.vercel.app
+  license: MIT (code); inputs keep their own licenses
+  cadence: With each release
+  next: With each data release.
+  note: Plain arithmetic on the sources above (shares, growth, density, sums). Each value names its inputs. Modelled estimates are published only once their method is written and approved.

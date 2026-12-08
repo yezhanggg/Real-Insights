@@ -1,0 +1,92 @@
+# Keeps the place data current. Every Monday it asks the sources whether anything newer than the published release
+# is out (pipeline/check_sources.py: ACS 5-year, population estimates, building permits). When something is, it
+# rebuilds the whole release and its map shapes, uploads them to Supabase Storage, and opens a pull request that
+# points the site at the new release (content/data-release.yaml). Merging that pull request deploys it.
+#
+# Needs repository secrets CENSUS_API_KEY, SUPABASE_URL and SUPABASE_SECRET_KEY, and, under Settings → Actions →
+# General, "Allow GitHub Actions to create and approve pull requests". Run it by hand from the Actions tab;
+# "force" rebuilds even when nothing is newer (after a pipeline fix, say).
+name: Data refresh
+
+on:
+  schedule:
+    - cron: '17 9 * * 1'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Rebuild even if no source has anything newer
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: data-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      CENSUS_API_KEY: ${{ secrets.CENSUS_API_KEY }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Python packages
+        run: pip install "geopandas>=1.0" "shapely>=2.0" "pyproj>=3.6" "pandas>=2.2" "numpy>=1.26" "requests>=2.32" "pyyaml>=6.0" "python-dotenv>=1.0" pyogrio
+
+      - name: Anything newer?
+        id: check
+        run: python pipeline/check_sources.py --github
+
+      - name: Downloads cache
+        if: steps.check.outputs.changed == 'true' || inputs.force
+        uses: actions/cache@v4
+        with:
+          path: pipeline/raw/release
+          key: release-raw-${{ steps.check.outputs.acs_year }}-${{ github.run_id }}
+          restore-keys: release-raw-${{ steps.check.outputs.acs_year }}-
+
+      - name: tippecanoe
+        if: steps.check.outputs.changed == 'true' || inputs.force
+        # Built from a pinned tag (apt's may be too old to write PMTiles).
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q build-essential libsqlite3-dev zlib1g-dev
+          git clone --depth 1 --branch 2.79.0 https://github.com/felt/tippecanoe /tmp/tippecanoe
+          make -C /tmp/tippecanoe -j"$(nproc)" && sudo make -C /tmp/tippecanoe install
+          tippecanoe --version
+
+      - name: Build the release
+        if: steps.check.outputs.changed == 'true' || inputs.force
+        run: |
+          echo "RELEASE=$(date -u +%F)" >> "$GITHUB_ENV"
+          python pipeline/build_release.py --release "$(date -u +%F)"
+
+      - name: Build the map shapes
+        if: steps.check.outputs.changed == 'true' || inputs.force
+        run: python pipeline/build_tiles.py --release "$RELEASE"
+
+      - name: Publish to Supabase Storage
+        if: steps.check.outputs.changed == 'true' || inputs.force
+        run: python pipeline/publish_release.py "$RELEASE"
+
+      - name: Open the pull request
+        if: steps.check.outputs.changed == 'true' || inputs.force
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: data/release-${{ env.RELEASE }}
+          add-paths: content/data-release.yaml
+          commit-message: 'Data release ${{ env.RELEASE }}'
+          title: 'Data release ${{ env.RELEASE }}'
+          body: |
+            A new data release, built and uploaded by the Data refresh workflow. Merging points the site and the MCP server at it.
+
+            See the run summary for which source had something newer. Spot-check a few place pages on the preview deployment before merging.

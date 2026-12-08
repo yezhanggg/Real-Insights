@@ -1,6 +1,7 @@
 // The map tool, laid out like the VisionPitts Explore screen: the map fills the window and everything floats on it.
-// Top-left: Home. Left: the Data panel (layers and map settings). Right: the question box, with the details panel
-// under it. Bottom-left: the legend. Top-center: a one-line hint until a layer is on.
+// Top-left: Home. Left: the Data panel (boundaries, datasets and map settings). Right: the question box, with the
+// details panel under it: the clicked place's Datasheet and Visions, or a dataset's details. Bottom-left: the legend.
+// Top-center: a one-line hint until something is selected.
 import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Download, Home, Info, LocateFixed, Lock, MapPinned, MousePointerClick, Search, X } from 'lucide-react';
@@ -14,6 +15,8 @@ import MapStage from './MapStage';
 import ChatBox from './ChatBox';
 import Legend from './Legend';
 import { PanelFrame, Rail, Section, SPRING_TAB, Switch } from './primitives';
+import { BOUNDARIES, selectPlace } from '../lib/boundaries';
+import PlacePanel from './place/PlacePanel';
 import { Badge } from './ui';
 
 export function viewOf(l: Layer): View | null {
@@ -104,6 +107,33 @@ function LayersSection() {
         />
       ))}
       {shown.length === 0 && <p className="px-1 py-2 text-small text-slate-500">No dataset matches "{q}".</p>}
+    </div>
+  );
+}
+
+function BoundarySection() {
+  const level = useApp((s) => s.boundary);
+  const info = useApp((s) => s.boundaryInfo);
+  const set = useApp((s) => s.set);
+  return (
+    <div className="space-y-2">
+      <div className="grid grid-cols-5 gap-1 rounded-xl bg-stone-100 p-1" role="radiogroup" aria-label="Boundaries">
+        {BOUNDARIES.map((b) => (
+          <button
+            key={b.id}
+            type="button"
+            role="radio"
+            aria-checked={level === b.id}
+            onClick={() => set({ boundary: level === b.id ? null : b.id })}
+            title={level === b.id ? `Hide the ${b.one}` : `Show ${b.one}`}
+            className={cx('rounded-lg py-1.5 text-caption font-semibold transition', level === b.id ? 'bg-white text-violet-800 shadow-sm' : 'text-slate-600 hover:text-slate-900')}
+          >
+            {b.label}
+          </button>
+        ))}
+      </div>
+      {level && info && info.status !== 'ok' && info.message && <p className={cx('rounded-lg px-2.5 py-2 text-caption', info.status === 'zoom' ? 'bg-stone-50 text-slate-600 ring-1 ring-stone-200' : 'bg-amber-50 text-amber-900 ring-1 ring-amber-200')}>{info.message}</p>}
+      <p className="px-1 text-caption text-slate-600">{level ? 'Click any shape for its datasheet and Visions.' : 'Boundaries are off. Pick a kind of place to outline it.'}</p>
     </div>
   );
 }
@@ -253,6 +283,13 @@ function LayerDetails({ l }: { l: Layer }) {
 }
 
 function Details() {
+  const place = useApp((s) => s.place);
+  const feature = useApp((s) => s.feature);
+  if (place && !feature) return <PlacePanel token={place} />;
+  return <DatasetDetails />;
+}
+
+function DatasetDetails() {
   const feature = useApp((s) => s.feature);
   const focus = useApp((s) => s.focus);
   const l = (feature && getLayer(feature.layer)) || (focus && getLayer(focus)) || null;
@@ -288,13 +325,20 @@ export default function MapTool({ focus }: { focus?: string }) {
     toggleLayer(l.id, true);
   }, [focus]);
 
-  // Keep the address in step with the dataset in view, so it can be shared.
+  // /map?place=<token>: open with that place selected and the map on it.
   useEffect(() => {
-    const want = active.length ? `/map/${active[active.length - 1]}` : '/map';
-    if (location.pathname !== want) navigate(want, { replace: true });
-  }, [active]);
+    const t = new URLSearchParams(location.search).get('place');
+    if (t) selectPlace(t);
+  }, []);
 
-  const showHint = !active.length && !hintClosed;
+  // Keep the address in step with the dataset in view and the selected place, so it can be shared.
+  const place = useApp((s) => s.place);
+  useEffect(() => {
+    const want = (active.length ? `/map/${active[active.length - 1]}` : '/map') + (place ? `?place=${encodeURIComponent(place).replace(/%2F/g, '/')}` : '');
+    if (location.pathname + location.search !== want) navigate(want, { replace: true });
+  }, [active, place]);
+
+  const showHint = !active.length && !hintClosed && !place;
 
   return (
     <div className="relative h-full overflow-hidden">
@@ -323,6 +367,9 @@ export default function MapTool({ focus }: { focus?: string }) {
       </div>
 
       <Rail title="Data" open={railOpen} onToggle={(o) => set({ railOpen: o })}>
+        <Section title="Boundaries" sub="State, county, city, ZIP or tract">
+          <BoundarySection />
+        </Section>
         <Section title="Datasets" sub="Turn on as many as you like">
           <LayersSection />
         </Section>
@@ -334,7 +381,7 @@ export default function MapTool({ focus }: { focus?: string }) {
       {/* Right column: the search-and-question box on top, the details (or their small tab) underneath. Phones: a sheet along the bottom. */}
       <div className="pointer-events-none absolute bottom-12 right-3 top-3 z-20 flex w-[440px] flex-col items-end gap-2 max-[1099px]:w-[380px] max-sm:inset-x-2 max-sm:bottom-2 max-sm:top-auto max-sm:max-h-[52vh] max-sm:w-auto">
         <ChatBox compact={typeof window !== 'undefined' && window.matchMedia('(max-width: 639px)').matches} />
-        <PanelFrame title="Details" open={panelOpen} onToggle={(o) => set({ panelOpen: o })}>
+        <PanelFrame title={place ? 'Place' : 'Details'} open={panelOpen} onToggle={(o) => set({ panelOpen: o })}>
           <Details />
         </PanelFrame>
       </div>
@@ -344,7 +391,7 @@ export default function MapTool({ focus }: { focus?: string }) {
           <motion.div key="hint" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="absolute left-1/2 top-3 z-20 -translate-x-1/2 max-[1099px]:top-16 max-sm:hidden" role="status">
             <div className="flex items-center gap-2 rounded-full bg-slate-900/90 py-1.5 pl-3.5 pr-1.5 text-small font-medium text-white shadow-lg backdrop-blur">
               <MousePointerClick className="h-4 w-4 shrink-0 text-violet-200" />
-              <span className="whitespace-nowrap">Turn on a dataset, then click any shape for its numbers</span>
+              <span className="whitespace-nowrap">Click any shape on the map for its datasheet</span>
               <button onClick={() => set({ hintClosed: true })} className="grid h-6 w-6 place-items-center rounded-full text-white/70 hover:bg-white/15 hover:text-white" aria-label="Hide this tip" title="Hide this tip">
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -356,6 +403,7 @@ export default function MapTool({ focus }: { focus?: string }) {
       <div className={cx('pointer-events-none absolute bottom-3 left-3 z-20 max-sm:hidden', railOpen && 'max-[1099px]:hidden')}>
         <Legend />
       </div>
+
     </div>
   );
 }

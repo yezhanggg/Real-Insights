@@ -150,10 +150,66 @@ for (const l of layers) {
 // Newest first: the landing page and the feed list what changed most recently.
 layers.sort((a, b) => (b.updated ?? '').localeCompare(a.updated ?? '') || a.title.localeCompare(b.title));
 
+// ------------------------------------------------------------------ place data catalog (content/data/)
+// sources.yaml + fields.yaml describe every value a place page can show; data-release.yaml (written by
+// pipeline/publish_release.py) says which data release the site reads. Compiled into src/generated/catalog.json.
+const UNITS = ['count', 'usd', 'usd_big', 'usd_month', 'pct', 'years', 'year', 'per_sqmi', 'ratio'];
+const LEVELS = ['us', 'region', 'state', 'county', 'town', 'zip', 'tract'];
+const SERIES = ['acs_windows', 'pep', 'bps'];
+function readCatalog() {
+  const dir = join(CONTENT, 'data');
+  const sourcesFile = join(dir, 'sources.yaml');
+  const fieldsFile = join(dir, 'fields.yaml');
+  if (!existsSync(sourcesFile) || !existsSync(fieldsFile)) return null;
+  const sources = YAML.parse(readFileSync(sourcesFile, 'utf8')) ?? [];
+  const { sections = [], fields = [] } = YAML.parse(readFileSync(fieldsFile, 'utf8')) ?? {};
+  const sourceIds = new Set();
+  for (const s of sources) {
+    for (const k of ['id', 'name', 'publisher', 'url', 'cadence']) if (!s[k]) fail(sourcesFile, `source ${s.id ?? '?'} needs "${k}"`);
+    if (sourceIds.has(s.id)) fail(sourcesFile, `two sources share the id "${s.id}"`);
+    sourceIds.add(s.id);
+  }
+  const sectionIds = new Set(sections.map((s) => s.id));
+  const fieldIds = new Set();
+  for (const f of fields) {
+    const where = `field ${f.id ?? '?'}`;
+    if (!/^[a-z][a-z0-9_]*$/.test(f.id ?? '')) fail(fieldsFile, `${where}: id must be lowercase letters, numbers and _`);
+    if (fieldIds.has(f.id)) fail(fieldsFile, `two fields share the id "${f.id}"`);
+    fieldIds.add(f.id);
+    for (const k of ['label', 'section', 'unit', 'kind', 'source', 'levels', 'definition']) if (f[k] == null) fail(fieldsFile, `${where} needs "${k}"`);
+    if (!sectionIds.has(f.section)) fail(fieldsFile, `${where}: unknown section "${f.section}"`);
+    if (!UNITS.includes(f.unit)) fail(fieldsFile, `${where}: unit must be one of ${UNITS.join(', ')}`);
+    if (!['level', 'rate'].includes(f.kind)) fail(fieldsFile, `${where}: kind must be level or rate`);
+    if (f.series && !SERIES.includes(f.series)) fail(fieldsFile, `${where}: series must be one of ${SERIES.join(', ')}`);
+    for (const l of f.levels ?? []) if (!LEVELS.includes(l)) fail(fieldsFile, `${where}: unknown level "${l}"`);
+    const srcs = typeof f.source === 'string' ? [f.source] : Object.values(f.source ?? {});
+    for (const s of srcs) if (!sourceIds.has(s)) fail(fieldsFile, `${where}: unknown source "${s}"`);
+    if (f.source === 'derived' && !f.method) fail(fieldsFile, `${where}: a derived value needs a "method" in words`);
+  }
+  for (const f of fields) if (f.base && !fieldIds.has(f.base.field)) fail(fieldsFile, `field ${f.id}: base field "${f.base.field}" doesn't exist`);
+  // Methods for modelled estimates: published only once the author marks them approved.
+  const methods = [];
+  const methodsDir = join(CONTENT, 'methods');
+  if (existsSync(methodsDir))
+    for (const name of readdirSync(methodsDir).filter((n) => n.endsWith('.md')).sort()) {
+      const text = readFileSync(join(methodsDir, name), 'utf8');
+      const m = text.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
+      const meta = m ? YAML.parse(m[1]) ?? {} : {};
+      methods.push({ id: basename(name, '.md'), title: meta.title ?? basename(name, '.md'), approved: meta.approved === true, summary: meta.summary ?? '' });
+    }
+  for (const f of fields) if (f.model && !methods.some((m) => m.id === f.model)) fail(fieldsFile, `field ${f.id}: no method "${f.model}" in content/methods/`);
+  const releaseFile = join(CONTENT, 'data-release.yaml');
+  const release = existsSync(releaseFile) ? YAML.parse(readFileSync(releaseFile, 'utf8')) ?? null : null;
+  return { sources, sections, fields: fields.map(({ acs, ...rest }) => rest), methods, release };
+}
+const catalog = readCatalog();
+
 if (problems.length) {
   console.error(`\n✗ content has ${problems.length} problem${problems.length > 1 ? 's' : ''}:\n  - ${problems.join('\n  - ')}\n`);
   process.exit(1);
 }
+mkdirSync(join(ROOT, 'src', 'generated'), { recursive: true });
+writeFileSync(join(ROOT, 'src', 'generated', 'catalog.json'), JSON.stringify(catalog ?? { sources: [], sections: [], fields: [], methods: [], release: null }));
 
 // ------------------------------------------------------------------ write
 mkdirSync(join(ROOT, 'src', 'generated'), { recursive: true });
@@ -190,4 +246,7 @@ writeFileSync(
   `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `<url><loc>${esc(site.url + u)}</loc></url>`).join('\n')}\n</urlset>\n`,
 );
 
-console.log(`✓ content: ${layers.length} layer${layers.length === 1 ? '' : 's'}${withExamples ? ' (examples included)' : ''}`);
+console.log(
+  `✓ content: ${layers.length} layer${layers.length === 1 ? '' : 's'}${withExamples ? ' (examples included)' : ''}` +
+    (catalog ? `, ${catalog.fields.length} place fields from ${catalog.sources.length} sources${catalog.release ? `, data release ${catalog.release.id}` : ', no data release yet'}` : ''),
+);

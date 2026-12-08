@@ -1,12 +1,14 @@
 // The conversation with Ask the map: messages, the request to /api/agent, and carrying out what the agent asks
 // the map to do. Kept across reloads (like VisionPitts-Chat), capped, and never sent anywhere but our own function.
 import { create } from 'zustand';
-import { useApp } from './store';
+import { useApp, type BoundaryLevel } from './store';
+import { selectPlace } from './boundaries';
 import type { Pin, View } from './types';
 
 export type Action =
   | { type: 'fly_to'; view: View; label?: string }
   | { type: 'show_layers'; layers: string[]; label?: string }
+  | { type: 'show_place'; place?: string; boundary?: BoundaryLevel | null; label?: string }
   | { type: 'drop_pins'; pins: Pin[]; label?: string };
 
 export interface ChatMessage {
@@ -61,6 +63,10 @@ export function apply(a: Action) {
   const s = useApp.getState();
   if (a.type === 'fly_to') s.flyTo(a.view);
   else if (a.type === 'show_layers') s.set({ layers: a.layers, focus: a.layers[a.layers.length - 1] ?? s.focus, feature: null });
+  else if (a.type === 'show_place') {
+    if (a.boundary !== undefined) s.set({ boundary: a.boundary });
+    if (a.place) selectPlace(a.place);
+  }
   else if (a.type === 'drop_pins') s.set({ agentPins: a.pins });
 }
 
@@ -68,6 +74,7 @@ export function describe(a: Action): string {
   if (a.label) return a.label;
   if (a.type === 'fly_to') return `Moved the map${a.view.name ? ` to ${a.view.name}` : ''}`;
   if (a.type === 'show_layers') return a.layers.length ? `Turned on ${a.layers.length} layer${a.layers.length > 1 ? 's' : ''}` : 'Cleared the layers';
+  if (a.type === 'show_place') return a.place ? 'Opened the place' : a.boundary ? 'Changed the outlines' : 'Hid the outlines';
   return `Dropped ${a.pins.length} pin${a.pins.length > 1 ? 's' : ''}`;
 }
 

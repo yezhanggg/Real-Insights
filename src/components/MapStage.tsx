@@ -1,5 +1,6 @@
-// The live map of the map tool. Views steer it through the store (camera, layers, look, pins); a click on a data
-// layer selects that shape (violet outline) and opens its details in the right panel.
+// The live map of the map tool. Views steer it through the store (camera, layers, look, pins, boundary, place); a
+// click on a data layer selects that shape (violet outline) and opens its details in the right panel, and a click on
+// a boundary (state, county, city, ZIP or tract) opens that place's datasheet there.
 import { useEffect, useRef, useState } from 'react';
 import maplibregl, { type Map as MLMap } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -7,6 +8,7 @@ import { getLayer, site } from '../lib/content';
 import { buildLayers, layerIds, loadBasemap, loadDem, setupScene, VIOLET } from '../lib/map';
 import { coords } from '../lib/format';
 import { useApp, type MarkerSpec } from '../lib/store';
+import { boundaryClick, boundaryHover, boundaryLeave, resetBoundaries, syncBoundaries, syncSelected } from '../lib/boundaries';
 
 const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const esc = (s: unknown) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -97,18 +99,31 @@ export default function MapStage() {
       };
       map.on('click', (e) => {
         const f = hits(e.point)[0];
+        if (!f && boundaryClick(map, e)) return;
         if (!f) return useApp.setState({ feature: null });
         const layer = f.layer.id.replace(/^ri-/, '').replace(/-line$/, '');
         useApp.setState({ feature: { layer, lng: e.lngLat.lng, lat: e.lngLat.lat, props: f.properties ?? {}, geometry: f.geometry ?? null }, focus: layer, panelOpen: true });
       });
-      map.on('mousemove', (e) => {
-        map.getCanvas().style.cursor = hits(e.point).length ? 'pointer' : '';
+      // Boundaries load the states in view once the map settles.
+      let settle: ReturnType<typeof setTimeout> | undefined;
+      map.on('moveend', () => {
+        clearTimeout(settle);
+        settle = setTimeout(() => {
+          if (useApp.getState().boundary) syncBoundaries(map);
+        }, 200);
       });
+      map.on('mousemove', (e) => {
+        const onData = hits(e.point).length > 0;
+        if (onData) boundaryLeave(map);
+        map.getCanvas().style.cursor = onData || boundaryHover(map, e) ? 'pointer' : '';
+      });
+      map.on('mouseout', () => boundaryLeave(map));
     });
     return () => {
       disposed = true;
       mapRef.current?.remove();
       mapRef.current = null;
+      resetBoundaries();
       added.current.clear();
       markerEls.current.clear();
     };
@@ -118,7 +133,11 @@ export default function MapStage() {
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready || !camera || camera.key === introKey.current) return;
-    const target = { center: [camera.lng, camera.lat] as [number, number], zoom: camera.zoom, pitch: camera.pitch, bearing: camera.bearing };
+    // Keep what the camera goes to clear of the side panels on wide screens.
+    const st = useApp.getState();
+    const wide = map.getContainer().clientWidth >= 900;
+    const padding = { top: 0, bottom: 0, left: wide && st.railOpen ? 360 : 0, right: wide && st.panelOpen ? 460 : 0 };
+    const target = { center: [camera.lng, camera.lat] as [number, number], zoom: camera.zoom, pitch: camera.pitch, bearing: camera.bearing, padding };
     if (reduceMotion()) map.jumpTo(target);
     else map.flyTo({ ...target, duration: camera.duration ?? 2600, curve: 1.35, essential: true });
   }, [camera, ready]);
@@ -152,6 +171,19 @@ export default function MapStage() {
     const f = useApp.getState().feature;
     if (f && !activeLayers.includes(f.layer)) useApp.setState({ feature: null });
   }, [activeLayers, ready]);
+
+  // ------------------------------------------------------------ boundaries (state, county, city, ZIP, tract) and the selected place
+  const boundary = useApp((s) => s.boundary);
+  const place = useApp((s) => s.place);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    syncBoundaries(map).then(() => syncSelected(map));
+  }, [boundary, ready]);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (map && ready) syncSelected(map);
+  }, [place, ready]);
 
   // ------------------------------------------------------------ the selected shape
   useEffect(() => {

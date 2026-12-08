@@ -1,6 +1,6 @@
 # Launching on Vercel
 
-The site is a static Vite build plus two Vercel functions. Free tiers cover it: Vercel Hobby, Buttondown free (up to 100 subscribers), and DeepSeek pay-as-you-go.
+The site is a static Vite build plus five Vercel functions (`agent`, `subscribe`, `data`, `mcp`, `wellknown`), which share the TypeScript core in `src/core/`. Free tiers cover it: Vercel Hobby (at most 12 functions), Supabase free (pauses after a week idle; Pro avoids that), Buttondown free (up to 100 subscribers), and DeepSeek pay-as-you-go.
 
 ## 1. Put the repo on GitHub
 
@@ -26,7 +26,16 @@ In Vercel → Project → Settings → Environment Variables (Production and Pre
 | `BUTTONDOWN_API_KEY` | Subscribe | buttondown.com → Settings → API |
 | *or* `SUPABASE_URL` + `SUPABASE_SECRET_KEY` | Subscribe, if you keep your own list | Supabase → Project settings → API; run `supabase/migrations/0001_subscribers.sql` first |
 
-None of these start with `VITE_`, so none reach the browser. `CENSUS_API_KEY` is only for the Python pipeline on your machine; Vercel doesn't need it.
+**For place data, accounts and the MCP server** (see [MCP.md](MCP.md) for the Supabase settings):
+
+| Name | Needed for | Where to get it |
+|---|---|---|
+| `DATA_BASE_URL` | Place pages, the data API, the MCP server | `https://<project>.supabase.co/storage/v1/object/public/data` (written into `content/data-release.yaml` by `pipeline/publish_release.py`, so it is optional once that file is committed) |
+| `SUPABASE_URL`, `SUPABASE_SECRET_KEY` | MCP personal links, saving briefs from MCP, publishing data | Supabase → Project settings → API |
+| `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` | Google sign-in, saved files, the consent page | the same page. **Public by design:** the browser needs them, and row-level security protects every table |
+| `ANTHROPIC_API_KEY` | optional: research briefs in the app | console.anthropic.com |
+
+Only the two `VITE_SUPABASE_*` values reach the browser, and they are not secrets. `CENSUS_API_KEY` is only for the Python pipeline on your machine; Vercel doesn't need it.
 
 ## 4. Domain and site URL
 
@@ -44,7 +53,24 @@ Add a domain under Vercel → Domains, or keep `<project>.vercel.app`. Then upda
 
 **Supabase.** It stores emails in your own table; you send from any tool you like.
 
-## 5. Launch checklist
+## 5. Place data, accounts and the MCP server
+
+1. Build and publish the data release:
+   - `python pipeline/build_release.py` (about 10 minutes the first time).
+   - `python pipeline/build_tiles.py` (the map's boundary shapes: states, counties, cities, ZIPs, tracts; about 10 minutes, needs `brew install tippecanoe`).
+   - `python pipeline/publish_release.py`, then commit `content/data-release.yaml`.
+   - From then on, the **Data refresh** workflow (`.github/workflows/data-refresh.yml`) does this by itself each Monday when a source has published something newer, and opens a pull request. It needs repository secrets `CENSUS_API_KEY`, `SUPABASE_URL` and `SUPABASE_SECRET_KEY`, and "Allow GitHub Actions to create and approve pull requests" (Settings → Actions → General).
+2. Supabase:
+   - Run `supabase/migrations/0002_platform.sql`.
+   - Turn on Google sign-in and the OAuth server (dynamic registration, authorization path `/oauth/consent`). The steps are in [MCP.md](MCP.md).
+3. The spreadsheet and slide editors (GridCraft, DeckCraft):
+   - They are fetched at build time by `scripts/fetch-editors.mjs` into `public/apps/`, so nothing else is needed.
+   - To pin a newer release, change the versions in that file.
+4. After deploy:
+   - Open `/p/pa/philadelphia`, `/screen`, `/compare`, `/deal` and `/address?a=1234 Market St, Philadelphia, PA`.
+   - Add `https://<site>/mcp` as a custom connector in Claude and sign in.
+
+## 6. Launch checklist
 
 - [ ] `npm run build` and `npm test` pass locally.
 - [ ] Update `tagline`, `links` and `url` in `content/site.yaml`, and choose the `gate` setting (`map`, `data` or `off`).

@@ -2,7 +2,7 @@ import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { execFile } from 'node:child_process';
-import { readFileSync, rmSync } from 'node:fs';
+import { createReadStream, existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 /** In `vite dev`, serve api/*.ts the way Vercel does, with keys read from .env (never sent to the browser). */
@@ -18,9 +18,39 @@ function devApi(): Plugin {
       } catch {
         /* no .env: the agent and subscribe endpoints answer "not configured" */
       }
-      server.middlewares.use('/api', async (req, res, next) => {
-        const name = (req.url ?? '').split('?')[0].replace(/^\//, '');
-        if (!/^[a-z-]+$/.test(name)) return next();
+      // Map tiles from the local release (pipeline/build_tiles.py), with Range requests like Storage serves them.
+      server.middlewares.use('/data-tiles', (req, res, next) => {
+        const out = resolve(__dirname, 'data/out');
+        if (!existsSync(out)) return next();
+        const rel = readdirSync(out).filter((d) => existsSync(resolve(out, d, 'tiles'))).sort().pop();
+        const path = resolve(out, rel ?? '', 'tiles', '.' + decodeURIComponent((req.url ?? '').split('?')[0]));
+        if (!rel || !path.startsWith(resolve(out, rel, 'tiles')) || !existsSync(path) || !statSync(path).isFile()) return next();
+        const size = statSync(path).size;
+        const m = /bytes=(\d+)-(\d*)/.exec(req.headers.range ?? '');
+        res.setHeader('accept-ranges', 'bytes');
+        res.setHeader('content-type', path.endsWith('.json') ? 'application/json' : 'application/octet-stream');
+        if (!m) {
+          res.setHeader('content-length', size);
+          return createReadStream(path).pipe(res);
+        }
+        const start = Number(m[1]);
+        const end = Math.min(m[2] ? Number(m[2]) : size - 1, size - 1);
+        res.statusCode = 206;
+        res.setHeader('content-range', `bytes ${start}-${end}/${size}`);
+        res.setHeader('content-length', end - start + 1);
+        createReadStream(path, { start, end }).pipe(res);
+      });
+      server.middlewares.use(async (req, res, next) => {
+        // The same rewrites as vercel.json: /api/<name>/<sub> → /api/<name>?path=<sub>, /mcp → /api/mcp,
+        // /.well-known/oauth-protected-resource… → /api/wellknown.
+        const url = req.url ?? '';
+        let name: string | null = null;
+        let sub = '';
+        const m = url.match(/^\/api\/([a-z-]+)(?:\/([^?]*))?/);
+        if (m) [name, sub] = [m[1], m[2] ?? ''];
+        else if (/^\/mcp(?:[/?]|$)/.test(url)) [name, sub] = ['mcp', url.split('?')[0].replace(/^\/mcp\/?/, '')];
+        else if (url.startsWith('/.well-known/oauth-protected-resource')) name = 'wellknown';
+        if (!name || !existsSync(resolve(__dirname, `api/${name}.ts`))) return next();
         const chunks: Buffer[] = [];
         for await (const c of req) chunks.push(c as Buffer);
         const raw = Buffer.concat(chunks).toString('utf8');
@@ -32,6 +62,24 @@ function devApi(): Plugin {
         }
         try {
           const mod = await server.ssrLoadModule(`/api/${name}.ts`);
+          // Web-style handlers (export GET / POST …): build a Request, stream the Response back.
+          const web = mod[req.method ?? 'GET'] ?? (typeof mod.default === 'object' ? mod.default?.fetch : undefined);
+          if (typeof web === 'function' || mod.GET || mod.POST) {
+            if (typeof web !== 'function') {
+              res.statusCode = 405;
+              return res.end();
+            }
+            const u = new URL(url, `http://${req.headers.host ?? 'localhost:5180'}`);
+            if (sub && !u.searchParams.has('path')) u.searchParams.set('path', sub);
+            const headers = new Headers();
+            for (const [k, v] of Object.entries(req.headers)) if (typeof v === 'string') headers.set(k, v);
+            const request = new Request(u, { method: req.method, headers, body: ['GET', 'HEAD'].includes(req.method ?? 'GET') ? undefined : raw });
+            const response: Response = await web(request);
+            res.statusCode = response.status;
+            response.headers.forEach((v, k) => res.setHeader(k, v));
+            if (response.body) for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) res.write(chunk);
+            return res.end();
+          }
           const shim = {
             setHeader: (k: string, v: string) => res.setHeader(k, v),
             status(code: number) {
@@ -94,7 +142,9 @@ export default defineConfig({
   // `@/…` points at src/, the shadcn convention (so components pasted from shadcn or 21st.dev work unchanged).
   resolve: { alias: { '@': resolve(__dirname, 'src') } },
   plugins: [react(), tailwindcss(), devApi(), contentWatcher(), dropExamples()],
-  server: { port: 5180 },
+  // Private notes, the Python pipeline and data releases are not the website: don't watch or scan them.
+  server: { port: 5180, watch: { ignored: [resolve(__dirname, 'nopush') + '/**', resolve(__dirname, 'data') + '/**', resolve(__dirname, 'pipeline') + '/**'] } },
+  optimizeDeps: { entries: ['index.html'] },
   build: { target: 'es2022', sourcemap: false, chunkSizeWarningLimit: 2000 },
   test: { environment: 'node', include: ['src/**/*.test.ts', 'api/**/*.test.ts'] },
 } as never);

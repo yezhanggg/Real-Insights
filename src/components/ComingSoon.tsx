@@ -9,6 +9,7 @@ import { LargeOrb } from './ui/thinking-orbs';
 const WHAT = {
   map: { name: 'Explore map', line: 'The live map is on its way.' },
   insights: { name: 'Insights', line: 'The insights are on their way.' },
+  places: { name: 'Places', line: 'Every place, sourced and dated, is on its way.' },
 };
 
 /** The orb takes about two fifths of the screen's shorter side: 240 px on a desktop or tablet, less on a phone. */

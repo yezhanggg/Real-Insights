@@ -1,0 +1,247 @@
+import { describe, expect, it } from 'vitest';
+import { FIXTURE } from './__fixtures__/release.js';
+import { comparePlaces } from './compare.js';
+import { findEdges } from './edges.js';
+import { untraced } from './numbers.js';
+import { CoreError, getPlace } from './place.js';
+import { screenPlaces } from './screen.js';
+import { searchPlaces } from './search.js';
+import { getSeries } from './series.js';
+import { MemorySource } from './source-node.js';
+import { buildStory, cardText } from './story.js';
+import { parse } from './tokens.js';
+import { Data } from './values.js';
+import { catalog, fieldsAt, liveFields, methodApproved, screenable } from './catalog.js';
+import { display } from './format.js';
+import { rankWithin } from './within.js';
+
+const data = () => new Data(new MemorySource(FIXTURE));
+const valuesOf = (sheet: Awaited<ReturnType<typeof getPlace>>) => new Map(sheet.sections.flatMap((s) => s.values.map((v) => [v.field, v])));
+
+describe('tokens', () => {
+  it('reads every kind of place', () => {
+    expect(parse('US')?.level).toBe('us');
+    expect(parse('region/west')?.level).toBe('region');
+    expect(parse('pa')).toMatchObject({ level: 'state', shard: 'table/state' });
+    expect(parse('county/42101')).toMatchObject({ level: 'county', shard: 'table/county/42', state: 'pa' });
+    expect(parse('pa/philadelphia')).toMatchObject({ level: 'town', shard: 'table/town/42' });
+    expect(parse('zip/19104')).toMatchObject({ level: 'zip', shard: 'table/zip/191' });
+    expect(parse('tract/42101000500')).toMatchObject({ level: 'tract', county: '42101', shard: 'table/tract/42101' });
+    expect(parse('philadelphia')).toBeNull();
+    expect(parse('xx/somewhere')).toBeNull();
+  });
+});
+
+describe('getPlace', () => {
+  it('gives every value a source and a vintage, and the same value for county, state and nation', async () => {
+    const sheet = await getPlace(data(), 'pa/philadelphia');
+    const v = valuesOf(sheet);
+    const rent = v.get('median_gross_rent')!;
+    expect(rent).toMatchObject({ value: 1397, display: '$1,397', source: 'acs5', sourceName: 'Census ACS 5-year', vintage: '2020-2024', status: 'ok', moeDisplay: '±$9' });
+    expect(rent.reliability).toBe('ok');
+    expect(rent.bench?.map((b) => b.token)).toEqual(['county/42101', 'pa', 'us']);
+    expect(v.get('population')).toMatchObject({ source: 'pep', vintage: '2025' });
+    expect(sheet.parents.map((p) => p.token)).toEqual(['county/42101', 'pa', 'region/northeast', 'us']);
+  });
+  it('never leaves a missing value without its reason', async () => {
+    const v = valuesOf(await getPlace(data(), 'pa/philadelphia'));
+    expect(v.get('poverty_rate')).toMatchObject({ status: 'missing', value: null, missing: 'suppressed' });
+    expect(v.get('median_year_built')).toMatchObject({ status: 'missing', missing: 'not_loaded' });
+    for (const x of v.values()) if (x.status === 'missing') expect(x.missingText).toBeTruthy();
+  });
+  it('flags special land-use tracts and shows tract margins', async () => {
+    const special = await getPlace(data(), 'tract/42101980100');
+    expect(special.flags).toContain('special_use');
+    expect(special.notes.join(' ')).toMatch(/special land-use/);
+    const t5 = valuesOf(await getPlace(data(), 'tract/42101000500'));
+    expect(t5.get('median_gross_rent')).toMatchObject({ display: '$1,884', moeDisplay: '±$145' });
+    expect(t5.get('median_household_income')?.reliability).toBe('caution');
+  });
+  it('says what is wrong with a bad token', async () => {
+    await expect(getPlace(data(), 'philly')).rejects.toBeInstanceOf(CoreError);
+    await expect(getPlace(data(), 'pa/nowhere')).rejects.toMatchObject({ code: 'not_found' });
+  });
+});
+
+describe('compare', () => {
+  it('keeps provenance and compares rates in points, amounts in percent, and skips counts across levels', async () => {
+    const c = await comparePlaces(data(), ['pa/philadelphia', 'pa/pittsburgh', 'pa'], ['median_gross_rent', 'pct_renter', 'population', 'not_a_field'], 'pa');
+    const rent = c.rows.find((r) => r.field === 'median_gross_rent')!;
+    expect(rent.cells['pa/philadelphia']).toMatchObject({ source: 'acs5', vintage: '2020-2024' });
+    expect(rent.diff?.['pa/philadelphia']).toEqual({ value: 15.6, display: '+15.6%', unit: 'pct' });
+    expect(rent.ranks).toEqual({ 'pa/philadelphia': 1, 'pa/pittsburgh': 2, pa: 3 });
+    const renter = c.rows.find((r) => r.field === 'pct_renter')!;
+    expect(renter.diff?.['pa/philadelphia']).toMatchObject({ value: 17.3, unit: 'pts', display: '+17.3 pts' });
+    expect(c.rows.find((r) => r.field === 'population')!.diff).toBeUndefined();
+    expect(c.unavailable).toEqual(['not_a_field']);
+  });
+});
+
+describe('screen', () => {
+  it('echoes the criteria in words and does not let a tiny base pass as 0%', async () => {
+    const s = await screenPlaces(data(), {
+      state: 'PA',
+      filters: [
+        { field: 'population', min: 20000, max: 100000 },
+        { field: 'permits_pct_5plus_10yr', max: 20 },
+      ],
+      rank: { field: 'median_household_income' },
+    });
+    expect(s.results.map((r) => r.place.token)).toEqual(['pa/erie']);
+    expect(s.coverage.excludedSmallBase).toEqual({ permits_pct_5plus_10yr: 1 });
+    expect(s.coverage.excludedMissing).toEqual({ permits_pct_5plus_10yr: 1 });
+    expect(s.criteria.text).toBe(
+      'Cities and towns in Pennsylvania with population 20,000–100,000 and share of permitted homes in buildings of 5 or more at most 20.0%, ranked by median household income, highest first.',
+    );
+    // Each result shows the base its share stands on.
+    expect(s.results[0].values.map((v) => v.field)).toEqual(['population', 'permits_pct_5plus_10yr', 'permits_units_10yr', 'median_household_income']);
+    expect(s.results[0].values[1]).toMatchObject({ source: 'derived', vintage: '2016-2025' });
+  });
+  it('lists the valid fields when one is wrong', async () => {
+    await expect(screenPlaces(data(), { filters: [{ field: 'wage_growth', min: 0 }] })).rejects.toMatchObject({ code: 'bad_input', hint: expect.stringContaining('median_gross_rent') });
+  });
+});
+
+describe('series', () => {
+  it('restates money after inflation and flags an unusual year without explaining it', async () => {
+    const rent = await getSeries(data(), 'pa/philadelphia', 'median_gross_rent');
+    expect(rent.points[0]).toMatchObject({ label: '2005-2009', value: 801, display: '$801', real: 1171 });
+    expect(rent.realBase).toBe('2024');
+    const permits = await getSeries(data(), 'pa/philadelphia', 'permits_units');
+    const y2021 = permits.points.find((p) => p.label === '2021')!;
+    expect(y2021.flag).toMatch(/^7\.\d× the median of the other years$/);
+    expect(permits.points.filter((p) => p.flag)).toHaveLength(1);
+  });
+  it('names the fields that do have history', async () => {
+    await expect(getSeries(data(), 'pa/philadelphia', 'median_age')).rejects.toMatchObject({ hint: expect.stringContaining('median_gross_rent') });
+  });
+});
+
+describe('edges', () => {
+  it('skips special-use and near-empty tracts and keeps only differences beyond the margins', async () => {
+    const e = await findEdges(data(), 'pa/philadelphia', 'pct_renter');
+    expect(e.scope).toMatchObject({ tracts: 5, used: 3, skipped: { special: 1, small: 1 } });
+    const pairs = e.lenses[0].edges.map((x) => [x.a.place.token, x.b.place.token]);
+    expect(pairs.flat()).not.toContain('tract/42101980100');
+    expect(pairs.flat()).not.toContain('tract/42101000600');
+    expect(e.lenses[0].edges[0]).toMatchObject({ gapDisplay: '59.6 pts', significant: true });
+    // 1,350 ±400 vs 1,884 ±145 is not beyond the margins, so it is not an edge.
+    const rent = await findEdges(data(), 'county/42101', 'median_gross_rent');
+    expect(rent.lenses[0].edges.map((x) => x.b.place.token)).toEqual(['tract/42101000401']);
+  });
+});
+
+describe('search', () => {
+  it('finds a city with its state, a state by abbreviation, and a token directly', async () => {
+    expect((await searchPlaces(data(), 'Philadelphia, PA'))[0].token).toBe('pa/philadelphia');
+    expect((await searchPlaces(data(), 'philadelphia'))[0].token).toBe('pa/philadelphia');
+    expect((await searchPlaces(data(), 'PA'))[0]).toMatchObject({ token: 'pa', level: 'state' });
+    expect((await searchPlaces(data(), 'tract/42101000500'))[0]).toMatchObject({ name: 'Tract 5', level: 'tract' });
+    expect(await searchPlaces(data(), 'Nowhere, PA')).toEqual([]);
+  });
+});
+
+describe('story', () => {
+  it('builds cards whose every number traces to a value the card cites', async () => {
+    const s = await buildStory(data(), 'pa/philadelphia');
+    expect(s.cards[0].id).toBe('cover');
+    expect(s.cards[s.cards.length - 1].id).toBe('close');
+    expect(s.cards.map((c) => c.id)).toEqual(expect.arrayContaining(['population', 'rent', 'burden', 'income', 'value', 'tenure', 'building', 'edge', 'age']));
+    for (const c of s.cards) expect({ card: c.id, untraced: untraced(cardText(c), c.cites) }).toEqual({ card: c.id, untraced: [] });
+    expect(s.cards.find((c) => c.id === 'jobs')?.headline).toBe('762,502 jobs are located here.');
+    const rent = s.cards.find((c) => c.id === 'rent')!;
+    expect(rent.headline).toBe('Median rent is up 74% since the 2005–2009 survey, before inflation.');
+    expect(rent.context).toMatch(/^After inflation, up 19%\. Pennsylvania's median is \$1,209\.$/);
+    const pop = s.cards.find((c) => c.id === 'population')!;
+    expect(pop.headline).toBe('Down 1.7% since 2020.');
+    for (const c of s.cards.filter((x) => x.id !== 'cover' && x.id !== 'close')) expect(c.sources).toMatch(/\d{4}/);
+  });
+  it('keeps a kind to its own cards', async () => {
+    const s = await buildStory(data(), 'pa/philadelphia', 'people');
+    expect(s.cards.map((c) => c.id)).toEqual(['cover', 'population', 'age', 'tenure', 'income', 'close']);
+  });
+});
+
+describe('mcp', async () => {
+  const { handleRpc, TOOLS } = await import('./mcp.js');
+  it('initializes with the asked protocol and lists read-only tools with schemas', async () => {
+    const init = await handleRpc(data(), { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26' } });
+    expect(init).toMatchObject({ id: 1, result: { protocolVersion: '2025-03-26', serverInfo: { name: 'vision-real' }, capabilities: { tools: {} } } });
+    expect((init as { result: { instructions: string } }).result.instructions).toMatch(/source and vintage/);
+    const list = (await handleRpc(data(), { jsonrpc: '2.0', id: 2, method: 'tools/list' })) as { result: { tools: { name: string; inputSchema: object; annotations?: object }[] } };
+    expect(list.result.tools.map((t) => t.name)).toEqual(TOOLS.map((t) => t.name));
+    for (const t of list.result.tools) expect(t.inputSchema).toMatchObject({ type: 'object' });
+    expect(await handleRpc(data(), { jsonrpc: '2.0', method: 'notifications/initialized' })).toBeNull();
+  });
+  it('answers a tool call with text and structured content, and a bad token as a tool error', async () => {
+    const r = (await handleRpc(data(), { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'get_place', arguments: { place: 'pa/philadelphia' } } })) as {
+      result: { content: { text: string }[]; structuredContent: { place: { token: string } }; isError?: boolean };
+    };
+    expect(r.result.structuredContent.place.token).toBe('pa/philadelphia');
+    expect(JSON.parse(r.result.content[0].text).release).toBe('fixture-2026-11-21');
+    const bad = (await handleRpc(data(), { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'get_place', arguments: { place: 'philly' } } })) as { result: { isError: boolean; structuredContent: { error: string } } };
+    expect(bad.result).toMatchObject({ isError: true, structuredContent: { error: 'not_a_token' } });
+    expect(await handleRpc(data(), { jsonrpc: '2.0', id: 5, method: 'nope' })).toMatchObject({ error: { code: -32601 } });
+  });
+});
+
+describe('within', () => {
+  it("ranks a city's tracts, leaving out special areas and tiny tracts, with the city's own figure", async () => {
+    const r = await rankWithin(data(), 'pa/philadelphia', { level: 'tract', field: 'median_gross_rent' });
+    expect(r.rows.map((x) => [x.rank, x.place.token, x.display])).toEqual([
+      [1, 'tract/42101000500', '$1,884'],
+      [2, 'tract/42101000403', '$1,350'],
+      [3, 'tract/42101000401', '$1,293'],
+    ]);
+    expect(r.rows[1].reliability).toBe('caution'); // ±$600 on $1,350
+    expect(r.counts).toEqual({ places: 5, ranked: 3, missing: 0, leftOut: 2 });
+    expect(r).toMatchObject({ sourceName: 'Census ACS 5-year', vintage: '2020-2024', parentValue: { display: '$1,397' } });
+    expect(r.basis).toMatch(/center lies in this town/);
+    expect(r.notes.join(' ')).toMatch(/2 tracts are left out/);
+  });
+  it('lists places with no figure last, never as zero, and ranks low to high on request', async () => {
+    const r = await rankWithin(data(), 'county/42101', { level: 'tract', field: 'median_household_income', order: 'asc' });
+    expect(r.rows.map((x) => x.rank)).toEqual([1, 2, null]);
+    expect(r.rows[0].display).toBe('$52,000');
+    expect(r.rows[2]).toMatchObject({ place: { token: 'tract/42101000403' }, display: '—' });
+    expect(r.notes[0]).toMatch(/no figure from the source/);
+  });
+  it("ranks a state's cities by default population, and refuses what can't be ranked", async () => {
+    const r = await rankWithin(data(), 'pa');
+    expect(r.level).toBe('county');
+    expect((await rankWithin(data(), 'pa', { level: 'town' })).rows[0].place.token).toBe('pa/philadelphia');
+    await expect(rankWithin(data(), 'tract/42101000500')).rejects.toThrow(/no smaller places/);
+    await expect(rankWithin(data(), 'pa/philadelphia', { level: 'county' })).rejects.toThrow(/can't be ranked/);
+    await expect(rankWithin(data(), 'pa/philadelphia', { field: 'median_year_built' })).rejects.toThrow(/can't rank/);
+  });
+});
+
+describe('new fields', () => {
+  it('reads large dollar totals in billions and trillions', () => {
+    expect(display(29298013000000, 'usd_big')).toBe('$29.30T');
+    expect(display(134988949000, 'usd_big')).toBe('$135.0B');
+    expect(display(812400000, 'usd_big')).toBe('$812.4M');
+  });
+  it('keeps a modelled field out of sight until its method is approved', () => {
+    const score = catalog.fields.find((f) => f.id === 'growth_score');
+    expect(score?.model).toBe('county-growth-score');
+    expect(methodApproved('county-growth-score')).toBe(false);
+    expect(fieldsAt('county').some((f) => f.id === 'growth_score')).toBe(false);
+    expect(screenable('county').some((f) => f.id === 'growth_rank')).toBe(false);
+    expect(liveFields().some((f) => f.model)).toBe(false);
+    // The plain ratios and growth rates are not modelled: they show.
+    expect(screenable('county').map((f) => f.id)).toEqual(expect.arrayContaining(['rent_to_income', 'home_value_to_income', 'jobs_growth_yearly', 'gdp_growth_yearly']));
+  });
+});
+
+describe('ZIP and tract labels', () => {
+  it('says which town a ZIP or tract is in', async () => {
+    const { refOf } = await import('./values.js');
+    const ref = refOf({ t: 'zip/15213', n: 'ZIP 15213', p: ['county/42003', 'pa', 'region/northeast', 'us'], w: 'Pittsburgh', v: {} }, 'zip');
+    expect(ref.area).toBe('Pittsburgh');
+    expect(ref.qualifier).toBe('Pittsburgh, Pennsylvania');
+    const plain = refOf({ t: 'county/42003', n: 'Allegheny County', p: ['pa', 'us'], v: {} }, 'county');
+    expect(plain.area).toBeUndefined();
+    expect(plain.qualifier).toBe('Pennsylvania');
+  });
+});

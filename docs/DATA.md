@@ -1,0 +1,210 @@
+# Place data
+
+Vision REAL holds public data for:
+- the nation and the four Census regions
+- every state, county, city or town, ZIP code and census tract
+
+It comes from federal sources. One set of TypeScript functions (`src/core/`) answers every question about it, and three things call them:
+- the website (through `api/data.ts`)
+- "Ask the map" (`api/agent.ts`)
+- the MCP server (`api/mcp.ts`)
+
+So a reader, the map's assistant and a connected AI model all get the same numbers.
+
+## Rules
+
+1. **Every value is a record.** Each one carries:
+   - its number and its formatted text
+   - its source and vintage
+   - its margin of error and reliability (ACS)
+   - a basis note when it comes from a larger place
+   - a reason when it is missing
+
+   That holds everywhere: datasheets, comparisons, screens, series and edges.
+2. **Missing is never zero.** The reasons a value can be missing:
+   - `not_published_at_level`
+   - `no_figure`
+   - `suppressed` (the source withheld it)
+   - `not_loaded`
+   - `small_base`
+3. **Honest arithmetic:**
+   - Rates and shares are compared in percentage points; amounts in percent.
+   - Counts are not compared as percents across different kinds of places.
+   - Shares resting on too few cases don't pass screens.
+   - Money can be shown after inflation (CPI-U).
+   - Unusual years are flagged with a plain ratio, never an invented cause.
+4. **Only author-approved methods.** Shares, growth, density and real dollars are plain arithmetic. A modelled estimate (supportable rent, missing homes, forecasts) is published only once its method is written in `content/methods/<id>.md` with `approved: true` in its front matter.
+5. **Areas, not people.** The address lookup returns a parcel's use, building, zoning, value and sales, never an owner's name or mailing address.
+
+## The catalog: `content/data/`
+
+| File | What it holds |
+|---|---|
+| `sources.yaml` | Each source: name, publisher, link, license, cadence, when the next release usually lands |
+| `fields.yaml` | Each value (see below) |
+| `../methods/*.md` | Methods for modelled estimates (none yet) |
+| `../data-release.yaml` | Which release the site reads, written by `pipeline/publish_release.py` |
+
+`scripts/build-content.mjs` checks them and compiles them into `src/generated/catalog.json`.
+
+**What a field in `fields.yaml` holds:**
+- `label`, `definition`, `section`
+- `unit`: `count`, `usd`, `usd_month`, `pct` (0–100), `years`, `year`, `per_sqmi` or `ratio`
+- `kind`: `level` or `rate`
+- `source`: one id, or one per level, e.g. population is PEP for towns and ACS for tracts
+- `levels`
+- `series`: `acs_windows`, `pep` or `bps`
+- `screen`: usable in Find markets
+- `money`: can be restated after inflation
+- `base`: the denominator a screen requires, e.g. ≥ 50 permitted homes
+- `method`: for derived values
+- `acs`: how the pipeline builds it from ACS variables
+  - `est` for a published median
+  - `sum` for counts, with a root-sum-square margin
+  - `num`/`den`/`den_minus` for shares, with the ACS proportion formula
+
+**To add a value:**
+1. Add it to `fields.yaml`.
+2. Rebuild the release: `python pipeline/build_release.py`.
+3. Run the tests.
+
+## Sources loaded (release `2026-11-21`)
+
+| Source | What | Vintage | Levels |
+|---|---|---|---|
+| Census ACS 5-year | People, income, work, housing, rent (with 90% margins) | 2020–2024, plus 2005–09, 2010–14 and 2015–19 for history | all |
+| Census Population Estimates | Population, 2020 → 2025 | 2025 | nation, regions, states, counties, towns |
+| Census Building Permits Survey | Permitted homes, 2010 → 2025, with value and units in buildings of 5+ | 2025 | nation, regions, states, counties, towns |
+| Census LEHD LODES | Jobs located here (by workplace), the share paying over $3,333 a month, jobs per resident; 2019 for five-year job growth | 2024 (and 2019) | all |
+| BEA regional accounts | GDP (current dollars) and real GDP growth (CAGDP1); personal income per resident (CAINC1) | 2024 | nation, states, counties |
+| BLS CPI-U (via FRED) | Yearly averages, to restate dollars | through 2025 | — |
+| Census Gazetteer and cartographic boundaries | Names, land area, interior points, neighboring tracts | 2024 | — |
+
+**Notes on the sources:**
+- **Towns:**
+  - Census places: cities, boroughs, villages and CDPs.
+  - In the 12 states where townships are governments (CT, ME, MA, MI, MN, NH, NJ, NY, PA, RI, VT, WI), also county subdivisions.
+  - A borough that is both appears once.
+  - A name shared within a state gets its county added (`pa/abington-township`, `pa/springfield-delaware`…).
+- **ZIPs** are ZCTAs, filed under their main county.
+- **Permits** come from the Census's own yearly files:
+  - Where a permit office did not report every month, the Census estimated the rest, and each value says so. Scranton, for example, did not report at all, so its figures are Census estimates.
+  - State files give value in thousands of dollars, and the pipeline converts them.
+
+- **Affordability and growth** are plain arithmetic on the loaded values. They follow the public checks of the author's County Screen (Deepblue-Dashboards), which also uses CoStar figures; those are licensed and stay out.
+  - **Ratios:**
+    - rent as a share of income: median rent × 12 ÷ median household income
+    - home value as a multiple of income
+    - property tax as a share of home value: median real estate taxes paid ÷ median home value
+
+    Each is a ratio of two medians: a gauge, not any one household's figure.
+  - **Yearly growth rates (compound):**
+    - median income, rent and home value between the two latest non-overlapping ACS 5-year estimates, five years apart, before inflation (towns and up)
+    - jobs, LODES over five years (every level)
+    - real GDP, BEA over five years (nation, states, counties)
+    - population over the last year (estimates)
+  - **BEA gaps:**
+    - BEA combines some Virginia independent cities with a neighboring county, so those carry a note instead of a figure.
+    - Connecticut's planning regions start in 2024, so they have no GDP growth yet.
+- **The county growth score** (`growth_score`, `growth_rank`) is a modelled value. It exists only while `content/methods/county-growth-score.md` says `approved: true` and its weights are on the building machine (`nopush/methodology/county-growth-score.json`, outside this public repository). Until then:
+  - the pipeline doesn't compute it
+  - `fieldsAt()`, `screenable()` and `liveFields()` leave it out, so no page, ranking, agent answer or MCP tool shows it
+
+  A field with `model:` in `fields.yaml` works this way generally.
+- **Jobs** (LODES) are summed from census blocks to every level through LODES's own block crosswalk. LODES lists only blocks with jobs, so a place in a loaded state with none has zero jobs, not a missing figure. A state whose newest file is late falls back up to two years, and its values say which year.
+
+**Next sources:**
+- BLS LAUS (monthly unemployment) and QCEW/OEWS wages: BLS refuses scripted downloads, so these need a free BLS API key (`BLS_API_KEY`, registration at data.bls.gov). Until then, job growth comes from LODES. QCEW and OEWS are county and metro figures, so towns would get them with a `basis` label.
+- HUD Fair Market Rents and income limits: HUD's site blocks scripted downloads too; they need a free HUD USER API token (`HUD_API_TOKEN`).
+
+## The release files
+
+`pipeline/build_release.py` writes `data/out/<release>/` (git-ignored). Every file is gzipped JSON:
+
+| Key | Holds |
+|---|---|
+| `release` | id, build time, vintages, counts, CPI-U by year |
+| `table/us` | the nation and the four regions |
+| `table/state` | every state |
+| `table/county/<state fips>` | one state's counties |
+| `table/town/<state fips>` | one state's towns |
+| `table/zip/<first 3 digits>` | ZIPs |
+| `table/tract/<county fips>` | one county's tracts |
+| `series/<same key>` | history for the rows of that table |
+| `adj/<county fips>` | neighboring tract pairs (sharing an edge, not a corner) |
+| `search` | name → token for states, counties, towns and ZIPs |
+| `screen/<town\|county\|zip>` | the screenable fields of every place, for Find markets |
+| `within/<state fips>` | what lies inside what: a county's towns and ZIPs, a town's ZIPs and tracts, a ZIP's tracts (for the "within" rankings) |
+| `tiles/…` | the map's boundary shapes (`pipeline/build_tiles.py`, below) |
+
+**What a table holds:**
+- `fields: {id: {source, vintage}}`: provenance once per file
+- `rows`, each with:
+  - `t` token, `n` name, `k` kind, `p` parents
+  - `lat`, `lon`, `a` land area
+  - `w` where it is (ZIPs and tracts only): the town sharing most of a ZIP's land, or the town a tract sits in, else the county. The API adds it to the place as `area` and to `qualifier` ("Pittsburgh, Pennsylvania")
+  - `v` values: a number, `[estimate, margin]` or `null`
+  - `m` missing reasons, `b` basis, `s` per-row provenance, `x` per-value notes
+  - `f` flags: `special_use`, `water`, `small_population`
+
+The API expands rows into full value records. `src/core/types.ts` is the reference.
+
+## Building and publishing
+
+```bash
+# Once: a Python with geopandas (pipeline/ uses uv; any env with geopandas, pandas, requests, pyyaml works)
+python pipeline/build_release.py --states pa        # a quick test
+python pipeline/build_release.py                    # the whole country (~10 minutes; downloads are cached in pipeline/raw/release/)
+python pipeline/build_tiles.py                      # the map's boundary shapes (~10 minutes the first time, needs tippecanoe)
+python pipeline/publish_release.py                  # upload to Supabase Storage, write content/data-release.yaml
+```
+
+- **Development:** `npm run dev` reads the newest folder under `data/out/`.
+- **Production:** functions read `DATA_BASE_URL/<release>/…`, the public Supabase Storage bucket `data` that `publish_release.py` creates. They cache files in memory, and responses are cached at the edge for an hour.
+
+## Keeping it current
+
+- `python pipeline/check_sources.py` says whether the ACS, the population estimates or the permit survey has published a vintage newer than the release in use.
+- The builders pick the newest years themselves: the ACS year from the Census API (or `--acs-year`), with the Gazetteer and boundary files of the same year; population estimates and permits from the newest files on the Census servers. History windows stay 2005–09, 2010–14, 2015–19 and so on, plus the current one.
+- `.github/workflows/data-refresh.yml` runs the check every Monday and, when something is newer, rebuilds, publishes and opens a pull request that switches `content/data-release.yaml` to the new release.
+
+## Map shapes
+
+`pipeline/build_tiles.py` writes PMTiles from the Census cartographic boundaries into `data/out/<release>/tiles/`. These are the map's five boundary layers:
+- `state.pmtiles`: every state, zoom 0–8
+- `county.pmtiles`: every county, zoom 2–10
+- `town/<st>.pmtiles`: a state's cities and towns, zoom 5–13. These are the release's towns: incorporated places, plus the townships and towns of the township states (PA, NJ, New England, NY, MI, MN, WI), plus census-designated places elsewhere. In the township states, census-designated places lie inside townships, so only the township is drawn; the CDPs still have datasheets.
+- `zip/<st>.pmtiles`: a state's ZCTAs (filed under their main county's state), zoom 5–12
+- `tract/<st>.pmtiles`: a state's tracts, without water tracts, zoom 6–13
+- `index.json`: each state's bounding box, and which files exist
+
+`--levels state,town` rebuilds only some levels. Each shape carries its token `t`, and for states, counties and towns its name `n` (ZIP and tract names are read off the token). Clicking a shape opens its datasheet from `/api/data`, so the numbers always come with their source and vintage. Every file stays under Supabase's 50 MB limit: the largest is Texas tracts at 11 MB, and the total is 353 MB. The dev server serves them at `/data-tiles/` with Range requests; in production the map reads them from Storage.
+
+## Within: the places inside a place
+
+`within/<state fips>` (built by `geo.within()` in the pipeline) says which places lie inside which:
+- **County → towns:** by the town's interior point, as its parents say.
+- **County → ZIPs:** the ZIP's main county.
+- **Town → ZIPs:** ZIPs with at least half their land in the town, from the 2020 ZCTA–place and ZCTA–county-subdivision relationship files.
+- **Town → tracts:** by the tract's interior point.
+- **ZIP → tracts:** tracts with more of their land in that ZIP than in any other, from the 2020 ZCTA–tract file.
+
+A state's counties and towns, and a county's tracts, are whole table files already, so they are not listed. `rankWithin()` (`src/core/within.ts`, `/api/data/within`, the MCP tool `rank_within`) ranks those places by one value:
+- Places with no figure are listed last, with the count, and never counted as zero.
+- Parks, airports, water and tracts under 500 people are left out of tract rankings, and counted.
+- The parent's own figure is given for medians, rates and shares (not for counts).
+- The answer says, in words, how membership was decided.
+
+## Checks
+
+- **`src/core/core.test.ts`** runs on a small fixture release (`src/core/__fixtures__/release.ts`). Each fix for a problem found in Almanac's answers is a test:
+  - points vs percent
+  - special tracts out of edges
+  - reasons for missing values
+  - provenance in compare
+  - screen denominators
+  - the number check on Visions cards
+- **The national build reproduces** the Census's own figures:
+  - Philadelphia median gross rent, 2020–2024: $1,397 ±$14
+  - Center City tract 42101000500: $1,884 ±$145
+  - Fort Dodge, Iowa: 24,837 people (2025)

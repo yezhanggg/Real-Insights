@@ -8,23 +8,26 @@
   "license": "MIT",
   "scripts": {
     "content": "node scripts/build-content.mjs",
-    "dev": "npm run content && vite",
-    "build": "npm run content && tsc --noEmit && vite build",
+    "dev": "npm run content && npm run editors && vite",
+    "build": "npm run content && npm run editors && tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "npm run content && vitest run",
     "typecheck": "tsc --noEmit",
-    "new-post": "node scripts/new-post.mjs"
+    "new-post": "node scripts/new-post.mjs",
+    "editors": "node scripts/fetch-editors.mjs"
   },
   "engines": {
     "node": ">=20"
   },
   "dependencies": {
     "@react-three/fiber": "^9.8.1",
+    "@supabase/supabase-js": "^2.119.2",
     "clsx": "^2.1.1",
     "lucide-react": "^1.52.0",
     "maplibre-gl": "^5.24.0",
     "marked": "^16.4.2",
     "motion": "^13.5.1",
+    "pmtiles": "^4.5.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "tailwind-merge": "^3.7.0",

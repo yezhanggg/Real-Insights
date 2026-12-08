@@ -5,6 +5,7 @@ import { site } from '../lib/content';
 import { linkClick } from '../lib/router';
 import { useApp } from '../lib/store';
 import { openSubscribe } from '../lib/subscribe';
+import { accountsReady, looksSignedIn } from '../lib/auth';
 import { exploreMap } from './Landing';
 import { SubscribeButton } from './ui/3d-button';
 import { BrandMark } from './ui/text-loop';
@@ -12,7 +13,7 @@ import { cn } from '@/lib/utils';
 
 const link = (on: boolean) => cn('pointer-events-auto whitespace-nowrap py-3 transition-colors hover:text-violet-600', on ? 'text-violet-700' : 'text-[#5b4d83]');
 
-export default function SiteHeader({ current }: { current?: 'map' | 'updates' }) {
+export default function SiteHeader({ current }: { current?: 'map' | 'updates' | 'places' | 'me' }) {
   const subscribed = useApp((s) => s.subscribed);
   return (
     // Only the name, links and button take the pointer; the rest lets it through to the page (the globe's crosshair).
@@ -35,9 +36,17 @@ export default function SiteHeader({ current }: { current?: 'map' | 'updates' })
         >
           Explore map
         </a>
+        <a href="/p" onClick={linkClick} className={link(current === 'places')}>
+          Places
+        </a>
         <a href="/updates" onClick={linkClick} className={link(current === 'updates')}>
           Insights
         </a>
+        {accountsReady && (
+          <a href="/me" onClick={linkClick} className={link(current === 'me')}>
+            {looksSignedIn() ? 'Your files' : 'Sign in'}
+          </a>
+        )}
       </nav>
       <SubscribeButton className="pointer-events-auto" onClick={() => openSubscribe()} done={subscribed} />
     </header>

@@ -39,6 +39,16 @@ describe('map tools', () => {
     expect(r.ignored).toEqual(['not-a-layer']);
     expect(await runTool('open_post', { slug: 'nope' }, actions as never)).toHaveProperty('error');
   });
+  it('opens only real place tokens, and switches the outlines', async () => {
+    const actions: { type: string; place?: string; boundary?: string | null }[] = [];
+    expect(await runTool('show_place', { place: 'philly' }, actions as never)).toHaveProperty('error');
+    expect(await runTool('show_place', { boundaries: 'blocks' }, actions as never)).toHaveProperty('error');
+    expect(await runTool('show_place', {}, actions as never)).toHaveProperty('error');
+    await runTool('show_place', { place: 'PA/Philadelphia' }, actions as never);
+    expect(actions[0]).toMatchObject({ type: 'show_place', place: 'pa/philadelphia' });
+    await runTool('show_place', { boundaries: 'off' }, actions as never);
+    expect(actions[1]).toMatchObject({ type: 'show_place', boundary: null, label: 'Hid the outlines' });
+  });
 });
 
 describe('search and tidy', () => {

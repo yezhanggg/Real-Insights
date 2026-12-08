@@ -18,10 +18,10 @@ home:
 #   data - the map opens for everyone; turning on a data layer or downloading asks for an email
 #   map  - "Open the map" asks for an email first   <- default ("no fee, just subscribe to view")
 # This is a friendly ask, not security: the data files are public by design.
-gate: map
+gate: off
 # Before launch, keep this false: "Explore map" and "Insights" answer "Coming soon" where they stand, and Subscribe
 # is a wait-list ("leave your email and wait for the launch"). Set it to true on launch day and the links open.
-launched: false
+launched: true
 # Optional links. Not shown anywhere at the moment (the pages have no footer).
 links:
   - label: LinkedIn

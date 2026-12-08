@@ -10,7 +10,13 @@
 | **Insights** (`/updates`) | Every dataset, newest first; hover a row for a preview photo that follows the cursor, click to open it on the map. | `Updates.tsx` + `ui/project-showcase.tsx` |
 | **Subscribe pop-up** | Opens over any page (also at `/subscribe`). Email only (no accounts or passwords). One card: three facts, a row of bars naming what the site is made of, and the email form. Before launch it is a wait-list. After launch, when the map asked for it, the reader goes straight on into the map. | `ui/subscribe-dialog.tsx`, `ui/health-stat-card.tsx` |
 | **Coming soon** | Before launch, `/map` and `/updates` show this instead: a thinking orb, "Superloading…", "Coming soon". | `ComingSoon.tsx` |
-| **Map** (`/map`, `/map/<dataset>`) | The tool, laid out like the VisionPitts Explore screen: the live 3D map with Home, the **Data** panel, **Ask the map**, **Details** (click any shape) and the legend. | `MapTool.tsx`, `MapStage.tsx`, `ChatBox.tsx`, `api/agent.ts` |
+| **Map** (`/map`, `/map?place=<token>`) | The tool, laid out like the VisionPitts Explore screen: the live 3D map with Home, the **Data** panel (boundaries: state, county, city, ZIP or tract; datasets), **Ask the map**, and the place panel. Click any shape for its **Datasheet** (big numbers, the places inside it ranked, every value by topic) and its **Visions**. | `MapTool.tsx`, `MapStage.tsx`, `ChatBox.tsx`, `api/agent.ts` |
+| **Places** (`/p`, `/p/<token>`) | A datasheet for any U.S. state, county, city or town, ZIP or census tract. Every value shows its source and year, its margin of error, how reliable it is, and the same value for the county, state and nation. A missing value says why. Affordability (rent and home value against income, property tax rate) and yearly growth (income, rent, home value, jobs, real GDP) come with it. | `place/PlacePage.tsx`, `src/core/`, `api/data.ts` |
+| **Visions** (`/p/<token>/story`) | The place as quick tap-through cards, like a phone story, each with its sources. It reads as a page too, and opens as editable slides (DeckCraft) to save as PowerPoint. | `place/StoryPlayer.tsx`, `core/story.ts`, `core/deck.ts` |
+| **Find markets, Compare** (`/screen`, `/compare`) | Criteria in, ranked places out, with what was left out and why; 2–6 places side by side against a baseline. | `place/Screen.tsx`, `place/Compare.tsx` |
+| **Deal sketch** (`/deal`) | Does a building pencil? Local rents in, NOI, loan and gap out, each line with its formula, as a live Excel model to download or edit right here (GridCraft). | `deal/Deal.tsx`, `core/deal.ts`, `core/model.ts` |
+| **Address** (`/address`) | One street address: its tract, ZIP and town, FEMA flood zone, and (Philadelphia, Allegheny County) the parcel's public record. No owner names. | `place/Address.tsx`, `core/parcel.ts` |
+| **Your files, MCP** (`/me`, `/mcp`) | Google sign-in, saved files, and connecting your own AI model: Vision REAL is an MCP server with the same tools. | `account/`, `api/mcp.ts`, docs/MCP.md |
 
 No analysis is published yet. A working **example dataset** (Philadelphia median rent by census tract) appears only when you run the site locally, labeled "Example", so you can see every feature. Production builds leave it out.
 
@@ -65,6 +71,8 @@ It's a friendly ask, not security: the browser remembers the sign-up, and the da
 | [docs/DATA_TOOLKIT.md](docs/DATA_TOOLKIT.md) | The spatial methods (from MUSA 6950) mapped to real estate questions, with code and free data sources |
 | [docs/AGENT.md](docs/AGENT.md) | How Ask the map works: tools, guardrails, the number check, cost |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the pieces fit, file map, the integrated UI components |
+| [docs/DATA.md](docs/DATA.md) | Place data: the rules, the catalog, sources, the release files, building and publishing |
+| [docs/MCP.md](docs/MCP.md) | The MCP server: tools, protocol, Google sign-in through Supabase, connecting Claude and others |
 | [docs/DESIGN.md](docs/DESIGN.md) | The VisionPitts design system, the start page, the chat box, the map style |
 | [docs/LAUNCH.md](docs/LAUNCH.md) | Going live on Vercel: environment variables, domain, subscriptions |
 | [pipeline/README.md](pipeline/README.md) | The Python side |

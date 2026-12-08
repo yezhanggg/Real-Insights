@@ -144,6 +144,22 @@ body {
   display: block;
 }
 
+/* The name of the boundary under the pointer: a small dark pill that follows it. */
+.bd-tip {
+  pointer-events: none;
+}
+.bd-tip .maplibregl-popup-content {
+  padding: 4px 10px;
+  border-radius: 9999px;
+  background: rgb(15 23 42 / 0.9);
+  color: #fff;
+  font: 600 12px/1.4 var(--font-sans, 'DM Sans', sans-serif);
+  box-shadow: 0 6px 18px -6px rgb(15 23 42 / 0.45);
+}
+.bd-tip .maplibregl-popup-tip {
+  display: none;
+}
+
 /* Pins: a violet dot on a short stem; the label is a white pill above it (VisionPitts' search pin). */
 .pin {
   position: relative;

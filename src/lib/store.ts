@@ -32,6 +32,13 @@ export interface MapLook {
   hillshade: boolean;
 }
 
+/** The boundary layer drawn on the map: which kind of shape, and whether the map is zoomed in enough to show it. */
+export type BoundaryLevel = 'state' | 'county' | 'town' | 'zip' | 'tract';
+export interface BoundaryInfo {
+  status: 'zoom' | 'loading' | 'ok' | 'error' | 'no_tiles';
+  message?: string;
+}
+
 interface State {
   camera: CameraRequest | null;
   layers: string[];
@@ -42,6 +49,14 @@ interface State {
   /** The layer whose details show in the right panel. */
   focus: string | null;
   feature: FeatureInfo | null;
+  /** Outlines of one kind of place (src/lib/boundaries.ts); click one to open its datasheet. */
+  boundary: BoundaryLevel | null;
+  boundaryInfo: BoundaryInfo | null;
+  /** The selected place (a token): its datasheet and Visions open in the right panel. */
+  place: string | null;
+  /** Fly to the selected place once its datasheet has loaded (it was picked from a list, not on the map). */
+  placeFly: boolean;
+  placeTab: 'sheet' | 'visions';
   railOpen: boolean;
   panelOpen: boolean;
   hintClosed: boolean;
@@ -81,6 +96,11 @@ export const useApp = create<State>((set) => ({
   look: { buildings: true, terrain: true, hillshade: false },
   focus: null,
   feature: null,
+  boundary: 'county',
+  boundaryInfo: null,
+  place: null,
+  placeFly: false,
+  placeTab: 'sheet',
   railOpen: !phone(),
   panelOpen: false,
   hintClosed: false,

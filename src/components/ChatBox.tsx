@@ -1,13 +1,18 @@
 // Ask the map: one box to find a place or ask a question, floating top-right of the map.
 // Ported from the VisionPitts-Chat box (same author): the pill input that springs open, the thinking orb with its
 // changing words, bubbles with tails and times, answers that write themselves in, suggested questions, fold and clear.
-// What is typed is sorted in the browser: places go to the free map search, questions go to the assistant.
+// What is typed is sorted in the browser: places go to the site's place data (states to tracts: picking one opens its
+// datasheet beside the map) and to the free map search (addresses), questions go to the assistant.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ChevronUp, MapPin, Navigation, Sparkles, X } from 'lucide-react';
+import { ChevronUp, Landmark, MapPin, Navigation, Sparkles, X } from 'lucide-react';
 import { CHAT_COPY as C, apply, describe, exchanges as pair, isQuestion, useChat, type ChatMessage } from '../lib/chat';
 import { getLayer, layers } from '../lib/content';
 import { useApp } from '../lib/store';
+import { api } from '../lib/api';
+import { selectPlace } from '../lib/boundaries';
+import { LEVEL_LABEL } from '../core/tokens';
+import type { SearchHit } from '../core/search';
 import { cx } from '../lib/format';
 import { PromptInput } from './ui/ai-chat-input';
 import { ThinkingOrb } from './ui/thinking-orbs';
@@ -21,7 +26,7 @@ interface Place {
   lng: number;
   lat: number;
 }
-type Row = { kind: 'place'; key: string; place: Place } | { kind: 'ask'; key: string; text: string };
+type Row = { kind: 'place'; key: string; place: Place } | { kind: 'data'; key: string; hit: SearchHit } | { kind: 'ask'; key: string; text: string };
 
 /** The thinking mark: an orb whose motion and words change as the seconds pass. */
 function Thinking({ since }: { since: number }) {
@@ -180,6 +185,7 @@ export default function ChatBox({ compact = false }: { compact?: boolean }) {
       return next;
     });
   const [remote, setRemote] = useState<{ q: string; items: Place[] } | null>(null);
+  const [hits, setHits] = useState<{ q: string; items: SearchHit[] } | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const list = useRef<HTMLDivElement>(null);
   /** Answers that were being written while this box was on screen: only those write themselves in. */
@@ -197,6 +203,20 @@ export default function ChatBox({ compact = false }: { compact?: boolean }) {
     if (typing) setStatus(null);
   }, [text, typing]);
   useEffect(() => {
+    if (question || text.length < 2) return setHits(null);
+    let live = true;
+    const timer = window.setTimeout(() => {
+      api
+        .search(text, 4)
+        .then((items) => live && setHits({ q: text, items }))
+        .catch(() => live && setHits({ q: text, items: [] }));
+    }, 150);
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+    };
+  }, [text, question]);
+  useEffect(() => {
     if (question || text.length < 3) return setRemote(null);
     const ctl = new AbortController();
     const timer = window.setTimeout(() => {
@@ -213,9 +233,10 @@ export default function ChatBox({ compact = false }: { compact?: boolean }) {
   const rows = useMemo<Row[]>(() => {
     if (!typing) return [];
     const askRow: Row = { kind: 'ask', key: 'ask', text };
-    const places: Row[] = (remote && remote.q === text ? remote.items : []).map((p) => ({ kind: 'place', key: `p:${p.label}|${p.sub}|${p.lng}`, place: p }));
-    return question ? [askRow, ...places.slice(0, 2)] : [...places, askRow];
-  }, [typing, text, question, remote]);
+    const data: Row[] = (hits && hits.q === text ? hits.items : []).map((h) => ({ kind: 'data', key: `d:${h.token}`, hit: h }));
+    const places: Row[] = (remote && remote.q === text ? remote.items : []).slice(0, data.length ? 2 : 4).map((p) => ({ kind: 'place', key: `p:${p.label}|${p.sub}|${p.lng}`, place: p }));
+    return question ? [askRow, ...data.slice(0, 2), ...places.slice(0, 1)] : [...data, ...places, askRow];
+  }, [typing, text, question, remote, hits]);
 
   // ---------------------------------------------------------------- doing it
   const send = (q: string): boolean => {
@@ -235,6 +256,10 @@ export default function ChatBox({ compact = false }: { compact?: boolean }) {
   const act = (row: Row | undefined): boolean => {
     if (!row) return false;
     if (row.kind === 'ask') return send(row.text);
+    if (row.kind === 'data') {
+      selectPlace(row.hit.token);
+      return true;
+    }
     go(row.place);
     return true;
   };
@@ -296,10 +321,12 @@ export default function ChatBox({ compact = false }: { compact?: boolean }) {
               {rows.map((row, i) => (
                 <li key={row.key}>
                   <button type="button" role="option" aria-selected={i === hi} onMouseDown={(e) => e.preventDefault()} onMouseEnter={() => setHi(i)} onClick={() => pick(row)} className={cx('flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition-colors', i === hi ? 'bg-violet-50' : 'hover:bg-stone-50')}>
-                    {row.kind === 'ask' ? <Sparkles className="h-4 w-4 shrink-0 text-violet-600" /> : <MapPin className="h-4 w-4 shrink-0 text-slate-500" />}
+                    {row.kind === 'ask' ? <Sparkles className="h-4 w-4 shrink-0 text-violet-600" /> : row.kind === 'data' ? <Landmark className="h-4 w-4 shrink-0 text-violet-600" /> : <MapPin className="h-4 w-4 shrink-0 text-slate-500" />}
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-small font-medium text-slate-900">{row.kind === 'ask' ? C.askRow : row.place.label}</span>
-                      <span className="block truncate text-caption text-slate-600">{row.kind === 'ask' ? `“${row.text}”` : row.place.sub}</span>
+                      <span className="block truncate text-small font-medium text-slate-900">{row.kind === 'ask' ? C.askRow : row.kind === 'data' ? row.hit.name : row.place.label}</span>
+                      <span className="block truncate text-caption text-slate-600">
+                        {row.kind === 'ask' ? `“${row.text}”` : row.kind === 'data' ? [LEVEL_LABEL[row.hit.level], row.hit.qualifier, row.hit.population != null ? `${row.hit.population.toLocaleString()} people` : ''].filter(Boolean).join(' · ') : row.place.sub}
+                      </span>
                     </span>
                     {row.kind === 'ask' && <span className="shrink-0 rounded-md bg-violet-100 px-1.5 py-px text-caption font-semibold text-violet-800">{C.askTag}</span>}
                     {i === hi && <span className="shrink-0 rounded-md bg-white px-1.5 py-px text-caption font-medium text-slate-500 ring-1 ring-stone-200">{C.enter} ↵</span>}

@@ -1,0 +1,668 @@
+# Every value a place page can show. The pipeline reads this file to know what to fetch and how to compute it;
+# scripts/build-content.mjs checks it and compiles it into src/generated/catalog.json for the website, the agent and
+# the MCP server. Keep definitions plain: they are shown next to the numbers.
+#
+#   unit     count | usd | usd_big (large dollar totals, shown as $1.2B) | usd_month | pct (stored 0–100) | years (an age) | year | per_sqmi | ratio
+#   kind     level (compare as a percent difference) | rate (compare in percentage points)
+#   levels   which kinds of place carry it: us region state county town zip tract
+#   series   acs_windows (non-overlapping ACS 5-year windows) | pep (yearly) | bps (yearly) — omitted = no history
+#   acs      how the ACS value is built: est (one published value: medians), sum (counts added, root-sum-square
+#            margin), or num/den (a share in percent, with the ACS proportion formula for the margin; den_minus is
+#            subtracted from the denominator)
+#   base     for shares: the denominator field, and the smallest base a screen accepts before calling a share reliable
+#   screen   true = usable as a filter or ranking in Find markets
+#   money    true = can be restated after inflation (CPI-U)
+#   method   for derived values: the inputs, in words
+#   model    the id of a method in content/methods/ for a modelled value: the field exists only while that method is
+#            approved by the author (the pipeline doesn't compute it, the site and the agent don't show it)
+sections:
+  - { id: people, title: People }
+  - { id: income, title: Income and work }
+  - { id: jobs, title: Jobs and the economy }
+  - { id: housing, title: Housing }
+  - { id: rent, title: Renting }
+  - { id: building, title: Building }
+  - { id: growth, title: Growth }
+
+fields:
+  # ----------------------------------------------------------------------------------------------- people
+  - id: population
+    label: Population
+    section: people
+    unit: count
+    kind: level
+    source: { default: pep, zip: acs5, tract: acs5 }
+    levels: [us, region, state, county, town, zip, tract]
+    series: pep
+    screen: true
+    definition: People living here. Yearly Census estimate where one exists; the ACS 5-year figure for ZIPs and tracts.
+    acs: { sum: [B01003_001] }
+
+  - id: population_growth_5yr
+    label: Population change since 2020
+    section: people
+    unit: pct
+    kind: rate
+    source: derived
+    levels: [us, region, state, county, town]
+    screen: true
+    definition: Percent change in the yearly population estimate from 2020 to the latest year.
+    method: Census Population Estimates, latest year compared with 2020.
+
+  - id: density
+    label: People per square mile
+    section: people
+    unit: per_sqmi
+    kind: level
+    source: derived
+    levels: [us, region, state, county, town, zip, tract]
+    screen: true
+    definition: Population divided by land area.
+    method: Population ÷ land area (Census Gazetteer).
+
+  - id: households
+    label: Households
+    section: people
+    unit: count
+    kind: level
+    source: acs5
+    levels: [us, region, state, county, town, zip, tract]
+    series: acs_windows
+    definition: Occupied homes; one household per occupied home.
+    acs: { sum: [B11001_001] }
+
+  - id: avg_household_size
+    label: People per household
+    section: people
+    unit: ratio
+    kind: level
+    source: acs5
+    levels: [us, region, state, county, town, zip, tract]
+    definition: Average number of people in each household.
+    acs: { est: B25010_001 }
+
+  - id: median_age
+    label: Median age
+    section: people
+    unit: years
+    kind: level
+    source: acs5
+    levels: [us, region, state, county, town, zip, tract]
+    definition: Half of residents are older, half younger.
+    acs: { est: B01002_001 }
+
+  - id: pct_under_18
+    label: Residents under 18
+    section: people
+    unit: pct
+    kind: rate
+    source: acs5
+    levels: [us, region, state, county, town, zip, tract]
+    definition: Share of residents younger than 18.
+    acs: { num: [B01001_003, B01001_004, B01001_005, B01001_006, B01001_027, B01001_028, B01001_029, B01001_030], den: [B01001_001] }
+
+  - id: pct_65_plus
+    label: Residents 65 and older
+    section: people
+    unit: pct
+    kind: rate
+    source: acs5
+    levels: [us, region, state, county, town, zip, tract]
+    screen: true
+    definition: Share of residents aged 65 or older.
+    acs: { num: [B01001_020, B01001_021, B01001_022, B01001_023, B01001_024, B01001_025, B01001_044, B01001_045, B01001_046, B01001_047, B01001_048, B01001_049], den: [B01001_001] }
+
+  - id: pct_bachelors_plus
+    label: Adults with a bachelor's degree or more
+    section: people
+    unit: pct
+    kind: rate
+    source: acs5
+    levels: [us, region, state, county, town, zip, tract]
+    screen: true
+    definition: Share of adults 25 and older with at least a bachelor's degree.
+    acs: { num: [B15003_022, B15003_023, B15003_024, B15003_025], den: [B15003_001] }
+
+  # ----------------------------------------------------------------------------------------------- income and work
+  - id: median_household_income
+    label: Median household income
+    section: income
+    unit: usd
+    kind: level
+    source: acs5
+    levels: [us, region, state, county, town, zip, tract]
+    series: acs_windows
+    screen: true
+    money: true
+    definition: Half of households earn more in a year, half less. In dollars of the survey's last year.
+    acs: { est: B19013_001 }
+
+  - id: median_family_income
+    label: Median family income
+    section: income
+    unit: usd
+    kind: level
+    source: acs5
+    levels: [us, region, state, county, town, zip, tract]
+    money: true
+    definition: The same middle point for family households (related people living together).
+    acs: { est: B19113_001 }
+
+  - id: per_capita_income
+    label: Income per person
+    section: income
+    unit: usd
+    kind: level
+    source: acs5
+    levels: [us, region, state, county, town, zip, tract]
+    screen: true
+    money: true
+    definition: Total income of residents divided by the number of residents.
+    acs: { est: B19301_001 }
+
+  - id: poverty_rate
+    label: Poverty rate
+    section: income
+    unit: pct
+    kind: rate
+    source: acs5
+    levels: [us, region, state, county, town, zip, tract]
+    screen: true
+    definition: Share of people (whose poverty status is known) living below the federal poverty line.
+    acs: { num: [B17001_002], den: [B17001_001] }
+
+  - id: labor_force_participation
+    label: Adults in the labor force
+    section: income
+    unit: pct
+    kind: rate
+    source: acs5
+    levels: [us, region, state, county, town, zip, tract]
+    definition: Share of residents 16 and older who are working or looking for work.
+    acs: { num: [B23025_002], den: [B23025_001] }
+
+  - id: unemployment_rate_acs
+    label: Unemployment (ACS survey)
+    section: income
+    unit: pct
+    kind: rate
+    source: acs5
+    levels: [us, region, state, county, town, zip, tract]
+    definition: Share of the civilian labor force without a job, averaged over the survey's five years. Not the monthly BLS rate.
+    acs: { num: [B23025_005], den: [B23025_003] }
+
+  - id: pct_work_from_home
+    label: Workers who work from home
+    section: income
+    unit: pct
+    kind: rate
+    source: acs5
+    levels: [us, region, state, county, town, zip, tract]
+    definition: Share of workers 16 and older who usually worked at home.
+    acs: { num: [B08301_021], den: [B08301_001] }
+
+  - id: pct_drive_alone
+    label: Workers who drive alone
+    section: income
+    unit: pct
+    kind: rate
+    source: acs5
+    levels: [us, region, state, county, town, zip, tract]
+    definition: Share of workers 16 and older who drove alone to work.
+    acs: { num: [B08301_003], den: [B08301_001] }
+
+  - id: pct_transit
+    label: Workers who take transit
+    section: income
+    unit: pct
+    kind: rate
+    source: acs5
+    levels: [us, region, state, county, town, zip, tract]
+    definition: Share of workers 16 and older who took public transportation to work.
+    acs: { num: [B08301_010], den: [B08301_001] }
+
+  - id: pct_no_vehicle
+    label: Households with no car
+    section: income
+    unit: pct
+    kind: rate
+    source: acs5
+    levels: [us, region, state, county, town, zip, tract]
+    definition: Share of households with no vehicle available.
+    acs: { num: [B25044_003, B25044_010], den: [B25044_001] }
+
+  # ----------------------------------------------------------------------------------------------- housing
+  - id: housing_units
+    label: Homes
+    section: housing
+    unit: count
+    kind: level
+    source: acs5
+    levels: [us, region, state, county, town, zip, tract]
+    series: acs_windows
+    screen: true
+    definition: Housing units, occupied or vacant.
+    acs: { sum: [B25001_001] }
+
+  - id: vacancy_rate
+    label: Vacant homes
+    section: housing
+    unit: pct
+    kind: rate
+    source: acs5
+    levels: [us, region, state, county, town, zip, tract]
+    series: acs_windows
+    screen: true
+    definition: Share of housing units that are vacant, for any reason (for rent, for sale, seasonal, other).
+    acs: { num: [B25002_003], den: [B25002_001] }
+
+  - id: pct_owner
+    label: Households that own
+    section: housing
+    unit: pct
+    kind: rate
+    source: acs5
+    levels: [us, region, state, county, town, zip, tract]
+    series: acs_windows
+    definition: Share of occupied homes lived in by their owners.
+    acs: { num: [B25003_002], den: [B25003_001] }
+
+  - id: pct_renter
+    label: Households that rent
+    section: housing
+    unit: pct
+    kind: rate
+    source: acs5
+    levels: [us, region, state, county, town, zip, tract]
+    series: acs_windows
+    screen: true
+    definition: Share of occupied homes lived in by renters.
+    acs: { num: [B25003_003], den: [B25003_001] }
+
+  - id: median_home_value
+    label: Median home value
+    section: housing
+    unit: usd
+    kind: level
+    source: acs5
+    levels: [us, region, state, county, town, zip, tract]
+    series: acs_windows
+    screen: true
+    money: true
+    definition: Owners' estimate of what their home would sell for; half are worth more, half less.
+    acs: { est: B25077_001 }
+
+  - id: home_value_to_income
+    label: Home value as a multiple of income
+    section: housing
+    unit: ratio
+    kind: level
+    source: derived
+    levels: [us, region, state, county, town, zip, tract]
+    screen: true
+    definition: How many years of a typical household's income a typical home costs. A ratio of two medians (home value from owners, income from all households), so read it as a rough gauge of affordability.
+    method: Median home value ÷ median household income, both Census ACS 5-year.
+
+  - id: median_property_tax
+    label: Typical property tax paid
+    section: housing
+    unit: usd
+    kind: level
+    source: acs5
+    levels: [us, region, state, county, town, zip, tract]
+    money: true
+    definition: Median yearly real estate taxes that homeowners say they pay.
+    acs: { est: B25103_001 }
+
+  - id: property_tax_rate
+    label: Property tax as a share of home value
+    section: housing
+    unit: pct
+    kind: rate
+    source: derived
+    levels: [us, region, state, county, town, zip, tract]
+    screen: true
+    definition: The typical property tax paid divided by the typical home value, a rough effective tax rate. It is a ratio of two medians, not any one home's rate.
+    method: Median real estate taxes paid ÷ median home value, both Census ACS 5-year, in percent.
+
+  - id: median_owner_cost_mortgage
+    label: Monthly owner costs, with a mortgage
+    section: housing
+    unit: usd_month
+    kind: level
+    source: acs5
+    levels: [us, region, state, county, town, zip, tract]
+    money: true
+    definition: Median monthly cost for owners with a mortgage (mortgage, taxes, insurance, utilities, fees).
+    acs: { est: B25088_002 }
+
+  - id: median_year_built
+    label: Median year built
+    section: housing
+    unit: year
+    kind: level
+    source: acs5
+    levels: [us, region, state, county, town, zip, tract]
+    definition: Half of homes were built earlier, half later.
+    acs: { est: B25035_001 }
+
+  - id: pct_built_2000_later
+    label: Homes built in 2000 or later
+    section: housing
+    unit: pct
+    kind: rate
+    source: acs5
+    levels: [us, region, state, county, town, zip, tract]
+    definition: Share of housing units built in 2000 or later.
+    acs: { num: [B25034_002, B25034_003, B25034_004], den: [B25034_001] }
+
+  - id: pct_single_family
+    label: Homes in one-unit buildings
+    section: housing
+    unit: pct
+    kind: rate
+    source: acs5
+    levels: [us, region, state, county, town, zip, tract]
+    definition: Share of housing units that are detached or attached single-family houses.
+    acs: { num: [B25024_002, B25024_003], den: [B25024_001] }
+
+  - id: pct_2_4_units
+    label: Homes in 2–4 unit buildings
+    section: housing
+    unit: pct
+    kind: rate
+    source: acs5
+    levels: [us, region, state, county, town, zip, tract]
+    definition: Share of housing units in buildings with two to four homes.
+    acs: { num: [B25024_004, B25024_005], den: [B25024_001] }
+
+  - id: pct_5_plus_units
+    label: Homes in buildings of 5 or more
+    section: housing
+    unit: pct
+    kind: rate
+    source: acs5
+    levels: [us, region, state, county, town, zip, tract]
+    screen: true
+    definition: Share of housing units in apartment buildings with five or more homes.
+    acs: { num: [B25024_006, B25024_007, B25024_008, B25024_009], den: [B25024_001] }
+
+  - id: pct_mobile_home
+    label: Mobile homes
+    section: housing
+    unit: pct
+    kind: rate
+    source: acs5
+    levels: [us, region, state, county, town, zip, tract]
+    definition: Share of housing units that are mobile homes.
+    acs: { num: [B25024_010], den: [B25024_001] }
+
+  # ----------------------------------------------------------------------------------------------- renting
+  - id: median_gross_rent
+    label: Median rent
+    section: rent
+    unit: usd_month
+    kind: level
+    source: acs5
+    levels: [us, region, state, county, town, zip, tract]
+    series: acs_windows
+    screen: true
+    money: true
+    definition: Median monthly gross rent (contract rent plus utilities) paid by renter households.
+    acs: { est: B25064_001 }
+
+  - id: rent_to_income
+    label: Rent as a share of income
+    section: rent
+    unit: pct
+    kind: rate
+    source: derived
+    levels: [us, region, state, county, town, zip, tract]
+    screen: true
+    definition: A year of the typical rent as a share of the typical household's income. It is a ratio of two medians (rent from renters, income from all households), so it reads lower than what renters themselves pay; the rent-burden shares below show that.
+    method: Median gross rent × 12 ÷ median household income, both Census ACS 5-year, in percent.
+
+  - id: renter_households
+    label: Renter households
+    section: rent
+    unit: count
+    kind: level
+    source: acs5
+    levels: [us, region, state, county, town, zip, tract]
+    definition: Occupied homes lived in by renters.
+    acs: { sum: [B25003_003] }
+
+  - id: pct_rent_burden_30
+    label: Renters paying 30% or more of income
+    section: rent
+    unit: pct
+    kind: rate
+    source: acs5
+    levels: [us, region, state, county, town, zip, tract]
+    screen: true
+    base: { field: renter_households, min: 50 }
+    definition: Share of renter households (where it can be computed) spending at least 30% of income on rent and utilities.
+    acs: { num: [B25070_007, B25070_008, B25070_009, B25070_010], den: [B25070_001], den_minus: [B25070_011] }
+
+  - id: pct_rent_burden_50
+    label: Renters paying 50% or more of income
+    section: rent
+    unit: pct
+    kind: rate
+    source: acs5
+    levels: [us, region, state, county, town, zip, tract]
+    base: { field: renter_households, min: 50 }
+    definition: Share of renter households (where it can be computed) spending at least half of income on rent and utilities.
+    acs: { num: [B25070_010], den: [B25070_001], den_minus: [B25070_011] }
+
+  # ----------------------------------------------------------------------------------------------- building
+  - id: permits_units
+    label: Homes permitted (latest year)
+    section: building
+    unit: count
+    kind: level
+    source: bps
+    levels: [us, region, state, county, town]
+    series: bps
+    definition: New housing units authorized by building permits in the latest full year.
+
+  - id: permits_units_10yr
+    label: Homes permitted, last 10 years
+    section: building
+    unit: count
+    kind: level
+    source: bps
+    levels: [us, region, state, county, town]
+    screen: true
+    definition: New housing units authorized by building permits over the last ten full years.
+
+  - id: permits_units_5plus_10yr
+    label: Homes permitted in buildings of 5 or more, last 10 years
+    section: building
+    unit: count
+    kind: level
+    source: bps
+    levels: [us, region, state, county, town]
+    definition: Units in permitted buildings with five or more homes, over the last ten full years.
+
+  - id: permits_pct_5plus_10yr
+    label: Share of permitted homes in buildings of 5 or more
+    section: building
+    unit: pct
+    kind: rate
+    source: derived
+    levels: [us, region, state, county, town]
+    screen: true
+    base: { field: permits_units_10yr, min: 50 }
+    definition: Of the homes permitted in the last ten years, the share in buildings with five or more homes.
+    method: Building Permits Survey, units in 5+ unit buildings ÷ all units, ten years summed.
+
+  - id: permits_per_1k_homes_10yr
+    label: Homes permitted per 1,000 existing homes, last 10 years
+    section: building
+    unit: ratio
+    kind: level
+    source: derived
+    levels: [us, region, state, county, town]
+    screen: true
+    definition: How much was permitted relative to the size of the housing stock.
+    method: Ten-year permitted units ÷ ACS housing units × 1,000.
+
+  - id: permits_value_per_unit_10yr
+    label: Declared construction cost per permitted home
+    section: building
+    unit: usd
+    kind: level
+    source: derived
+    levels: [us, region, state, county, town]
+    money: true
+    base: { field: permits_units_10yr, min: 50 }
+    definition: The construction value declared on permits, per unit, over ten years. A rough signal, not an appraisal or a full development cost.
+    method: Building Permits Survey, permit valuation ÷ units, ten years summed.
+
+  # ----------------------------------------------------------------------------------------------- jobs
+  - id: jobs
+    label: Jobs located here
+    section: jobs
+    unit: count
+    kind: level
+    source: lodes
+    levels: [us, region, state, county, town, zip, tract]
+    screen: true
+    definition: Jobs whose workplace is here (not where the workers live), counted by the Census from unemployment-insurance wage records. Self-employment is not counted.
+
+  - id: pct_jobs_high_wage
+    label: Share of jobs here paying over $3,333 a month
+    section: jobs
+    unit: pct
+    kind: rate
+    source: lodes
+    levels: [us, region, state, county, town, zip, tract]
+    screen: true
+    base: { field: jobs, min: 100 }
+    definition: Of the jobs located here, the share paying more than $3,333 a month ($40,000 a year), the top of LODES's three earnings bands. The band is fixed in dollars, so it isn't adjusted for inflation.
+
+  - id: jobs_per_resident
+    label: Jobs here per resident
+    section: jobs
+    unit: ratio
+    kind: level
+    source: derived
+    levels: [us, region, state, county, town, zip, tract]
+    screen: true
+    base: { field: jobs, min: 100 }
+    definition: Jobs located here for each person who lives here. Above 1, more people come in to work than live here (a job center); well below 1, a place where people mostly live.
+    method: LEHD LODES jobs (workplace) ÷ population (the population shown above, which may be a different year).
+
+  - id: gdp
+    label: Economic output (GDP)
+    section: jobs
+    unit: usd_big
+    kind: level
+    source: bea
+    levels: [us, state, county]
+    screen: true
+    definition: Gross domestic product, the value of the goods and services produced here in a year, in that year's dollars.
+
+  - id: personal_income_per_capita
+    label: Personal income per resident
+    section: jobs
+    unit: usd
+    kind: level
+    source: bea
+    levels: [us, state, county]
+    screen: true
+    money: true
+    definition: All income residents receive (pay, business income, benefits, investment income) divided by the population. Broader than the Census income figures, which count only what households report.
+
+  # ----------------------------------------------------------------------------------------------- growth
+  - id: population_growth_1yr
+    label: Population change in the last year
+    section: growth
+    unit: pct
+    kind: rate
+    source: derived
+    levels: [us, region, state, county, town]
+    screen: true
+    definition: Percent change in the yearly population estimate over the latest year.
+    method: Census Population Estimates, the latest year compared with the year before.
+
+  - id: income_growth_yearly
+    label: Median household income, yearly change
+    section: growth
+    unit: pct
+    kind: rate
+    source: derived
+    levels: [us, region, state, county, town]
+    screen: true
+    definition: The yearly rate of change in median household income between the two latest non-overlapping ACS 5-year estimates, five years apart, before inflation.
+    method: (latest ÷ five-years-earlier ACS 5-year median)^(1/5) − 1, in percent.
+
+  - id: rent_growth_yearly
+    label: Median rent, yearly change
+    section: growth
+    unit: pct
+    kind: rate
+    source: derived
+    levels: [us, region, state, county, town]
+    screen: true
+    definition: The yearly rate of change in median gross rent between the two latest non-overlapping ACS 5-year estimates, five years apart, before inflation.
+    method: (latest ÷ five-years-earlier ACS 5-year median)^(1/5) − 1, in percent.
+
+  - id: home_value_growth_yearly
+    label: Median home value, yearly change
+    section: growth
+    unit: pct
+    kind: rate
+    source: derived
+    levels: [us, region, state, county, town]
+    screen: true
+    definition: The yearly rate of change in median home value between the two latest non-overlapping ACS 5-year estimates, five years apart, before inflation.
+    method: (latest ÷ five-years-earlier ACS 5-year median)^(1/5) − 1, in percent.
+
+  - id: jobs_growth_yearly
+    label: Jobs located here, yearly change
+    section: growth
+    unit: pct
+    kind: rate
+    source: derived
+    levels: [us, region, state, county, town, zip, tract]
+    screen: true
+    base: { field: jobs, min: 100 }
+    definition: The yearly rate of change in the jobs whose workplace is here, over five years.
+    method: (LEHD LODES jobs in the latest year ÷ five years earlier)^(1/5) − 1, in percent.
+
+  - id: gdp_growth_yearly
+    label: Real GDP, yearly change
+    section: growth
+    unit: pct
+    kind: rate
+    source: derived
+    levels: [us, state, county]
+    screen: true
+    definition: The yearly rate of change in economic output after inflation (BEA real GDP, chained dollars), over five years.
+    method: (BEA real GDP in the latest year ÷ five years earlier)^(1/5) − 1, in percent.
+
+  - id: growth_score
+    label: Growth score
+    section: growth
+    unit: ratio
+    kind: level
+    source: derived
+    levels: [county]
+    screen: true
+    model: county-growth-score
+    definition: One number for how fast a county is growing, adding up its yearly growth rates (see the method).
+    method: content/methods/county-growth-score.md
+
+  - id: growth_rank
+    label: Growth rank among U.S. counties
+    section: growth
+    unit: count
+    kind: level
+    source: derived
+    levels: [county]
+    screen: true
+    model: county-growth-score
+    definition: Where the county's growth score places it among the counties that have every input; 1 is the fastest-growing.
+    method: Counties ranked by growth score, highest first.

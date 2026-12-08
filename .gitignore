@@ -1,3 +1,6 @@
+# Private: methodology and anything else that must never be pushed
+nopush/
+
 # Secrets
 .env
 .env.*
@@ -11,6 +14,12 @@ dist/
 src/generated/
 public/feed.xml
 public/sitemap.xml
+
+# Pinned GridCraft and DeckCraft web builds (scripts/fetch-editors.mjs fetches them)
+/public/apps/
+
+# Data releases (pipeline/build_release.py writes them; publish_release.py uploads them)
+/data/
 
 # Python pipeline
 .venv/

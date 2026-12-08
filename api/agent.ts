@@ -9,6 +9,11 @@
 //  4. Keys stay on the server. Input is size-limited, requests are rate-limited per visitor, nothing is stored.
 // The attribute is required: Vercel runs this file as a native ES module, and Node refuses a JSON import without it.
 import content from '../src/generated/content.json' with { type: 'json' };
+import { untraced } from '../src/core/numbers.js';
+import { callTool, TOOLS as PLACE_TOOLS } from '../src/core/mcp.js';
+import { parse as parseToken } from '../src/core/tokens.js';
+import { serverData } from '../src/core/source-node.js';
+import type { CompareResult, Datasheet } from '../src/core/types.js';
 
 interface Req {
   method?: string;
@@ -70,12 +75,50 @@ Rules:
 3. Scope: real estate, housing, land, development, infrastructure, cities, and the data on this map. For anything else, say in one friendly sentence that you're here for maps and places.
 4. Describe places and data, never people. No investment, legal, zoning or appraisal advice; you support decisions, you don't make them.
 5. Items marked EXAMPLE exist only for development; mention that if you use one.
+6. For facts about any U.S. place (a state, county, city or town, ZIP or census tract), use the place tools: search_places for the token, then get_place, compare_places, rank_within (the ZIP codes of a city, the tracts of a county…), screen_places, get_series or find_edges. When the answer is about one place, also show_place it, so its datasheet opens beside the map. Give each figure with its source and year as returned. If a value is missing, say why. Differences, shares and after-inflation dollars come computed: use them as they are.
 
 CATALOG
 ${catalogText()}`;
 
 // ------------------------------------------------------------------ tools
+// The place tools are the MCP server's (src/core/mcp.ts), so the map's assistant and a connected model get the same answers.
+const BOUNDARY_LEVELS = ['state', 'county', 'town', 'zip', 'tract'] as const;
+type BoundaryLevel = (typeof BOUNDARY_LEVELS)[number];
+const PLACE = new Set(['search_places', 'get_place', 'compare_places', 'rank_within', 'screen_places', 'top_places', 'get_series', 'find_edges']);
+const placeTools = PLACE_TOOLS.filter((t) => PLACE.has(t.name)).map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.inputSchema } }));
+
+/** Place answers shortened for the model's context: every value keeps its figure, margin, source, year and benchmarks. */
+function compactPlace(name: string, out: unknown): unknown {
+  if (name === 'get_place') {
+    const d = out as Datasheet;
+    return {
+      place: d.place,
+      parents: d.parents.map((p) => p.name),
+      location: d.location,
+      notes: d.notes,
+      values: d.sections.flatMap((s) =>
+        s.values.map((v) =>
+          v.status === 'ok'
+            ? `${v.label}: ${v.display}${v.moeDisplay ? ` (${v.moeDisplay})` : ''} — ${v.sourceName} ${v.vintage}${v.reliability && v.reliability !== 'ok' ? `, reliability ${v.reliability}` : ''}${v.bench?.length ? `; ${v.bench.map((b) => `${b.name} ${b.display}`).join(', ')}` : ''}${v.basis ? ` [${v.basis.note}]` : ''}${v.note ? ` [${v.note}]` : ''}`
+            : `${v.label}: missing — ${v.missingText}`,
+        ),
+      ),
+    };
+  }
+  if (name === 'compare_places') {
+    const c = out as CompareResult;
+    return {
+      places: c.places.map((p) => `${p.name} (${p.token})`),
+      baseline: c.baseline,
+      rows: c.rows.map((r) => `${r.label}: ${c.places.map((p) => `${p.name} ${r.cells[p.token].display}${r.diff?.[p.token] ? ` (${r.diff[p.token].display})` : ''}`).join('; ')} — ${[...new Set(Object.values(r.cells).map((v) => `${v.sourceName} ${v.vintage}`))].join(', ')}`),
+      notes: c.notes,
+    };
+  }
+  return out;
+}
+
 const TOOLS = [
+  ...placeTools,
   {
     type: 'function',
     function: {
@@ -156,6 +199,21 @@ const TOOLS = [
   {
     type: 'function',
     function: {
+      name: 'show_place',
+      description:
+        "Open one place's datasheet and Visions (quick cards) in the map's side panel, outline it on the map and fly there. Use it whenever an answer is about one place, after search_places gives its token, so the reader sees the numbers with their sources. boundaries changes which outlines the map draws (state, county, town, zip, tract, or off) without selecting a place; with a place, the map outlines that kind of place.",
+      parameters: {
+        type: 'object',
+        properties: {
+          place: { type: 'string', description: "A place token from search_places: 'pa', 'county/42101', 'pa/philadelphia', 'zip/19104', 'tract/42101000500'." },
+          boundaries: { type: 'string', enum: [...BOUNDARY_LEVELS, 'off'] },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
       name: 'drop_pins',
       description: 'Mark up to 8 spots on the map with short labels (replaces earlier pins).',
       parameters: {
@@ -170,6 +228,7 @@ const TOOLS = [
 type Action =
   | { type: 'fly_to'; view: { lng: number; lat: number; zoom: number; pitch: number; bearing: number; name?: string } }
   | { type: 'show_layers'; layers: string[] }
+  | { type: 'show_place'; place?: string; boundary?: BoundaryLevel | null; label?: string }
   | { type: 'drop_pins'; pins: { lng: number; lat: number; zoom: number; pitch: number; bearing: number; label: string }[] };
 
 const num = (v: unknown, lo: number, hi: number, dflt?: number) => (typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi ? v : dflt);
@@ -336,6 +395,24 @@ export async function runTool(name: string, args: Record<string, unknown>, actio
       actions.push({ type: 'show_layers', layers: known });
       return known.length === want.length ? { ok: true } : { ok: true, ignored: want.filter((id) => !known.includes(id)), note: 'unknown ids were ignored' };
     }
+    case 'show_place': {
+      const out: { type: 'show_place'; place?: string; boundary?: BoundaryLevel | null; label?: string } = { type: 'show_place' };
+      if (args.boundaries != null) {
+        const b = String(args.boundaries);
+        if (b !== 'off' && !BOUNDARY_LEVELS.includes(b as BoundaryLevel)) return { error: `boundaries must be one of ${BOUNDARY_LEVELS.join(', ')} or off` };
+        out.boundary = b === 'off' ? null : (b as BoundaryLevel);
+      }
+      if (args.place != null) {
+        const t = parseToken(String(args.place));
+        if (!t) return { error: `"${args.place}" isn't a place token; find it with search_places` };
+        out.place = t.token;
+        const ref = await serverData().ref(t.token).catch(() => null);
+        out.label = `Opened ${ref?.name ?? t.token}`;
+      } else if (out.boundary === undefined) return { error: 'give a place, boundaries, or both' };
+      else out.label = out.boundary ? `Outlined the ${out.boundary === 'town' ? 'cities and towns' : out.boundary === 'zip' ? 'ZIP codes' : `${out.boundary === 'county' ? 'counties' : `${out.boundary}s`}`}` : 'Hid the outlines';
+      actions.push(out);
+      return { ok: true, note: 'The panel shows the datasheet with sources; quote numbers only from get_place or the other place tools.' };
+    }
     case 'drop_pins': {
       const pins = (Array.isArray(args.pins) ? args.pins : [])
         .slice(0, 8)
@@ -346,35 +423,17 @@ export async function runTool(name: string, args: Record<string, unknown>, actio
       return { ok: true, dropped: pins.length };
     }
     default:
+      if (PLACE.has(name)) {
+        const r = await callTool(serverData(), name, args);
+        return r.isError ? r.structuredContent : compactPlace(name, r.structuredContent);
+      }
       return { error: `unknown tool ${name}` };
   }
 }
 
 // ------------------------------------------------------------------ number check
-const NUMBER = /\d[\d,]*(?:\.\d+)?/g;
-const norm = (s: string) => s.replace(/,/g, '').replace(/^0+(?=\d)/, '').replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
-/** Numbers in `text` that appear in none of `sources` (rounded forms of a source figure are allowed; 0–12 pass as counts). */
-export function untraced(text: string, sources: string[]): string[] {
-  const allowed = new Set<string>();
-  for (let i = 0; i <= 12; i++) allowed.add(String(i));
-  for (const src of sources)
-    for (const raw of src.match(NUMBER) ?? []) {
-      const n = norm(raw);
-      allowed.add(n);
-      const v = Number(n);
-      if (Number.isFinite(v)) {
-        allowed.add(String(Math.round(v)));
-        allowed.add(norm(v.toFixed(1)));
-        allowed.add(norm(v.toFixed(2)));
-        // A share written as a percent: 0.983 → 98.3 / 98.
-        if (v > 0 && v <= 1) {
-          allowed.add(norm((v * 100).toFixed(1)));
-          allowed.add(String(Math.round(v * 100)));
-        }
-      }
-    }
-  return [...new Set((text.match(NUMBER) ?? []).map(norm).filter((n) => !allowed.has(n)))];
-}
+// The check itself lives in src/core/numbers.ts, shared with Story cards, briefs and the MCP server.
+export { untraced };
 
 export const tidy = (s: string) =>
   s

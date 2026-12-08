@@ -1,0 +1,13 @@
+numpy>=2
+scipy
+rasterio>=1.4
+pyproj
+shapely
+matplotlib
+pillow
+requests
+pystac-client
+planetary-computer
+laspy>=2.5
+lazrs
+opensimplex

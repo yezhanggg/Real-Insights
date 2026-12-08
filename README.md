@@ -76,6 +76,7 @@ It's a friendly ask, not security: the browser remembers the sign-up, and the da
 | [docs/DESIGN.md](docs/DESIGN.md) | The VisionPitts design system, the start page, the chat box, the map style |
 | [docs/LAUNCH.md](docs/LAUNCH.md) | Going live on Vercel: environment variables, domain, subscriptions |
 | [pipeline/README.md](pipeline/README.md) | The Python side |
+| [pixel-axon/README.md](pixel-axon/README.md) | Pixel Axon: Mount Washington as an exploded voxel axonometric (its own pipeline, viewer and Blender scene; not part of the site build) |
 
 ## Stack
 

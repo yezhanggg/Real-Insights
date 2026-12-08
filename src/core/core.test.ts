@@ -139,6 +139,13 @@ describe('search', () => {
     expect((await searchPlaces(data(), 'tract/42101000500'))[0]).toMatchObject({ name: 'Tract 5', level: 'tract' });
     expect(await searchPlaces(data(), 'Nowhere, PA')).toEqual([]);
   });
+  it('forgives the ways people type: no comma, short forms, nicknames, typos', async () => {
+    expect((await searchPlaces(data(), 'pittsburgh pa'))[0].token).toBe('pa/pittsburgh');
+    expect((await searchPlaces(data(), 'Mt. Lebanon'))[0].token).toBe('pa/mt-lebanon');
+    expect((await searchPlaces(data(), 'philly'))[0].token).toBe('pa/philadelphia');
+    expect((await searchPlaces(data(), 'Pittsbrugh'))[0].token).toBe('pa/pittsburgh');
+    expect((await searchPlaces(data(), 'scrantn, pa'))[0].token).toBe('pa/scranton');
+  });
 });
 
 describe('story', () => {

@@ -1,6 +1,6 @@
 # The MCP server
 
-Vision REAL is a remote MCP server at **`https://vision-real.vercel.app/mcp`**. Any MCP host can connect to it: Claude (web, desktop, mobile), Claude Code, ChatGPT, Perplexity. The connected model can then look up any place, compare, screen, read history and edges, get a place's Visions cards, sketch a deal, start and check a market brief, and look up an address. Every number comes back with its source and vintage.
+Vision REAL is a remote MCP server at **`https://www.vision-real.co/mcp`**. Any MCP host can connect to it: Claude (web, desktop, mobile), Claude Code, ChatGPT, Perplexity. The connected model can then look up any place, compare, screen, read history and edges, get a place's Visions cards, sketch a deal, start and check a market brief, and look up an address. Every number comes back with its source and vintage.
 
 ## Tools (`src/core/mcp.ts`)
 
@@ -62,7 +62,7 @@ This is the same arrangement Almanac uses with Clerk, built here on Supabase Aut
    - Paste the client id and secret from a Google Cloud OAuth client.
    - The client's authorized redirect URI is `https://<project>.supabase.co/auth/v1/callback`.
 2. **URL configuration:**
-   - Authentication → URL Configuration: the site URL is `https://vision-real.vercel.app`.
+   - Authentication → URL Configuration: the site URL is `https://www.vision-real.co`.
    - Add it, and `http://localhost:5180/**`, to the redirect URLs.
 3. **OAuth server:**
    - Authentication → OAuth Server: enable it.
@@ -75,12 +75,12 @@ This is the same arrangement Almanac uses with Clerk, built here on Supabase Aut
 
 **Claude (web, desktop, mobile):**
 1. Settings → Connectors → Add custom connector.
-2. Name it Vision REAL, URL `https://vision-real.vercel.app/mcp`.
+2. Name it Vision REAL, URL `https://www.vision-real.co/mcp`.
 3. Add → Connect → sign in with Google → Allow.
 
 **Claude Code:**
 ```bash
-claude mcp add --transport http vision-real https://vision-real.vercel.app/mcp
+claude mcp add --transport http vision-real https://www.vision-real.co/mcp
 # then /mcp in Claude Code to sign in
 ```
 

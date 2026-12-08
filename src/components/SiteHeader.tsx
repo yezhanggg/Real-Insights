@@ -23,7 +23,7 @@ export default function SiteHeader({ current }: { current?: 'map' | 'updates' | 
         <BrandMark name={site.title} className="text-[27px] font-semibold tracking-[-1.2px] text-[#160e2b] max-[1150px]:text-2xl max-[539px]:text-[22px]" />
       </a>
       <nav
-        className="absolute left-1/2 flex -translate-x-1/2 items-center gap-[42px] text-[11px] uppercase tracking-[0.25em] max-[1150px]:gap-6 max-[1150px]:text-[10px] max-[539px]:static max-[539px]:flex-wrap max-[539px]:gap-y-2 max-[539px]:order-3 max-[539px]:mt-2 max-[539px]:w-full max-[539px]:translate-x-0 max-[539px]:tracking-[0.22em]"
+        className="absolute left-1/2 flex -translate-x-1/2 items-center gap-[42px] text-[11px] uppercase tracking-[0.25em] max-[1150px]:gap-6 max-[1150px]:text-[10px] max-[539px]:static max-[539px]:flex-wrap max-[539px]:gap-x-4 max-[539px]:gap-y-2 max-[539px]:order-3 max-[539px]:mt-2 max-[539px]:w-full max-[539px]:translate-x-0 max-[539px]:tracking-[0.22em]"
         aria-label="Main navigation"
       >
         <a

@@ -144,6 +144,7 @@ const search: SearchIndex = {
     ['pa/pittsburgh', 'Pittsburgh', 'town', 'Pennsylvania', 307632],
     ['pa/scranton', 'Scranton', 'town', 'Pennsylvania', 75514],
     ['pa/new-philadelphia', 'New Philadelphia', 'town', 'Pennsylvania', 1062],
+    ['pa/mt-lebanon', 'Mount Lebanon Township', 'town', 'Pennsylvania', 33370],
   ],
 };
 const screenTown: ScreenIndex = {

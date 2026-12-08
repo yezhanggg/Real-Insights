@@ -132,7 +132,7 @@ So a reader, the map's assistant and a connected AI model all get the same numbe
 | `table/tract/<county fips>` | one county's tracts |
 | `series/<same key>` | history for the rows of that table |
 | `adj/<county fips>` | neighboring tract pairs (sharing an edge, not a corner) |
-| `search` | name → token for states, counties, towns and ZIPs |
+| `search` | name → token for states, counties, towns and ZIPs. Forgives a missing comma before the state ("Pittsburgh PA"), short forms (Saint/St., Mount/Mt., Fort/Ft.), kind words ("Township", "Borough"), a few nicknames (NYC, Philly) and, when nothing else matches, a typo or two |
 | `screen/<town\|county\|zip>` | the screenable fields of every place, for Find markets |
 | `within/<state fips>` | what lies inside what: a county's towns and ZIPs, a town's ZIPs and tracts, a ZIP's tracts (for the "within" rankings) |
 | `tiles/…` | the map's boundary shapes (`pipeline/build_tiles.py`, below) |

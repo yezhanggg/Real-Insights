@@ -6,6 +6,15 @@ import { linkClick, placeHref } from '../../lib/router';
 import { site } from '../../lib/content';
 import { PlaceSearch } from './PlaceSearch';
 
+/** A city, a ZIP, a county and a state: one of each kind the search takes. */
+const EXAMPLES: [string, string][] = [
+  ['Pittsburgh, PA', 'pa/pittsburgh'],
+  ['ZIP 15213', 'zip/15213'],
+  ['Allegheny County', 'county/42003'],
+  ['Philadelphia, PA', 'pa/philadelphia'],
+  ['Texas', 'tx'],
+];
+
 export default function Places() {
   const top = useData('top', () => api.top(undefined, 12));
   useEffect(() => {
@@ -18,7 +27,15 @@ export default function Places() {
         <h1 className="mt-4 font-display text-4xl font-bold tracking-tight text-slate-950 md:text-5xl">Every place, every number sourced.</h1>
         <p className="mt-4 text-lg text-[#7f7699]">The nation, every state, county, city and town, ZIP code and census tract, from federal sources at their published vintage.</p>
         <PlaceSearch autoFocus className="mt-8" />
-        <p className="mt-2 text-small text-slate-500">
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-small">
+          <span className="text-slate-500">Try</span>
+          {EXAMPLES.map(([label, token]) => (
+            <a key={token} href={placeHref(token)} onClick={linkClick} className="rounded-full bg-white px-3 py-1 text-slate-700 ring-1 ring-stone-200 transition hover:text-violet-700 hover:ring-violet-300">
+              {label}
+            </a>
+          ))}
+        </div>
+        <p className="mt-3 text-small text-slate-500">
           Or{' '}
           <a href="/address" onClick={linkClick} className="font-semibold text-violet-700 hover:underline">
             look up one street address

@@ -67,7 +67,7 @@
 - id: derived
   name: Computed by Vision REAL
   publisher: Vision REAL
-  url: https://vision-real.vercel.app
+  url: https://www.vision-real.co
   license: MIT (code); inputs keep their own licenses
   cadence: With each release
   next: With each data release.

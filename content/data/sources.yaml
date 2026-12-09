@@ -89,4 +89,4 @@
   license: Public domain (CC0)
   cadence: Assessments monthly; sales daily
   next: Updated continuously; each data release takes the latest records.
-  note: The county's assessment roll (owner class, tax status, use and the mailing address for change notices) and every recorded deed with the assessor's sale validity code, with WPRDC's parcel centroids (March 2025) to place each parcel. Owner names are left out of the county's open data (County Ordinance 3478-07), so owner types are the county's own (a person or a corporation) and owners are grouped by mailing address.
+  note: The county's assessment roll (owner class, tax status, use and the mailing address for change notices) and every recorded deed with the assessor's sale validity code, with WPRDC's parcel centroids (March 2025) to place each parcel, and the county's archived monthly rolls of 2019–2020 on WPRDC to type the buyers of older sales. Owner names are left out of the county's open data (County Ordinance 3478-07), so owner types are the county's own (a person or a corporation) and owners are grouped by mailing address.

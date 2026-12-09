@@ -196,22 +196,34 @@ def _related(grantors: Any, grantees: Any, price: float, fmv: float) -> bool:
     return bool(low and _surnames(a) & _surnames(b))
 
 
-def allegheny(parcels: pd.DataFrame, sales: pd.DataFrame, points: pd.DataFrame) -> dict:
+def _allegheny_owner(df: pd.DataFrame) -> pd.DataFrame:
+    """pid, the owner type (from the county's owner class and tax status), the mailing-address key, and whether the
+    parcel is a 1–4 unit home or residential, for the current roll or an archived one."""
+    out = pd.DataFrame({"pid": df["PARID"].astype(str).str.strip()}, index=df.index)
+    use = df["USEDESC"].fillna("").str.strip()
+    out["one4"] = use.isin(ALLEGHENY_ONE4)
+    out["res"] = out["one4"] | use.str.startswith("APART") | (use == "OFFICE/APARTMENTS OVER")
+    owner = df["OWNERDESC"].fillna("")
+    a1, a2 = df["CHANGENOTICEADDRESS1"].fillna("").str.strip(), df["CHANGENOTICEADDRESS2"].fillna("").str.strip()
+    public_addr = a2.str.contains("CITY-COUNTY BUILDING")
+    out["cls"] = np.select([owner.str.startswith("REGULAR"), owner.str.startswith("CORP") & ((df["TAXCODE"] == "E") | public_addr), owner.str.startswith("CORP")],
+                           ["individual", "public", "entity"], "unknown")
+    line = np.where(a2.str.contains(r"\d") & ~public_addr, a1 + " " + a2, a1)
+    out["akey"] = [address_key(x, z) for x, z in zip(line, df["CHANGENOTICEADDRESS4"])]
+    grp = np.where(out["akey"].notna(), "a:" + out["akey"].fillna(""), "p:" + out["pid"])
+    out["grp"] = pd.Series(grp, index=df.index).where(out["cls"] == "entity", None)
+    out["rec"] = pd.to_datetime(df["RECORDDATE"], errors="coerce", format="mixed")
+    out["sold"] = pd.to_datetime(df["SALEDATE"], errors="coerce", format="mixed")
+    return out.drop_duplicates("pid")
+
+
+def allegheny(parcels: pd.DataFrame, sales: pd.DataFrame, points: pd.DataFrame, rolls: dict[str, pd.DataFrame] | None = None) -> dict:
     p = parcels.copy()
     p["pid"] = p["PARID"].astype(str).str.strip()
     p = p.drop_duplicates("pid").copy()
-    use = p["USEDESC"].fillna("").str.strip()
-    p["one4"] = use.isin(ALLEGHENY_ONE4)
-    p["res"] = p["one4"] | use.str.startswith("APART") | (use == "OFFICE/APARTMENTS OVER")
-    owner = p["OWNERDESC"].fillna("")
-    a1, a2 = p["CHANGENOTICEADDRESS1"].fillna("").str.strip(), p["CHANGENOTICEADDRESS2"].fillna("").str.strip()
-    public_addr = a2.str.contains("CITY-COUNTY BUILDING")
-    p["cls"] = np.select([owner.str.startswith("REGULAR"), owner.str.startswith("CORP") & ((p["TAXCODE"] == "E") | public_addr), owner.str.startswith("CORP")],
-                         ["individual", "public", "entity"], "unknown")
-    line = np.where(a2.str.contains(r"\d") & ~public_addr, a1 + " " + a2, a1)
-    p["akey"] = [address_key(s, z) for s, z in zip(line, p["CHANGENOTICEADDRESS4"])]
-    p["grp"] = np.where(p["cls"] == "entity", np.where(p["akey"].notna(), "a:" + p["akey"].fillna(""), "p:" + p["pid"]), None)
-    p["grp"] = p["grp"].where(p["cls"] == "entity", None)
+    own = _allegheny_owner(p).set_index("pid")
+    for k in ("one4", "res", "cls", "akey", "grp"):
+        p[k] = p["pid"].map(own[k])
     z = _zip5(p["CHANGENOTICEADDRESS4"])
     st = p["CHANGENOTICEADDRESS3"].fillna("").str.strip().str[-2:]
     inside = _county_zips("42003")
@@ -226,7 +238,8 @@ def allegheny(parcels: pd.DataFrame, sales: pd.DataFrame, points: pd.DataFrame) 
     s["pid"] = s["PARID"].astype(str).str.strip()
     s["rec"] = pd.to_datetime(s["RECORDDATE"], errors="coerce")
     s = s[s["rec"].notna()]
-    s["date"] = _sale_date(pd.to_datetime(s["SALEDATE"], errors="coerce"), s["rec"])
+    s["sold"] = pd.to_datetime(s["SALEDATE"], errors="coerce")
+    s["date"] = _sale_date(s["sold"], s["rec"])
     transfers = s[~s["INSTRTYP"].isin(ALLEGHENY_NOT_A_TRANSFER) & (s["SALECODE"] != "99")]
     last = transfers.groupby("pid")["rec"].max()
     s = s[s["date"] >= pd.Timestamp(f"{FIRST_YEAR}-01-01")].drop_duplicates(["pid", "date", "SALECODE", "INSTRTYP"])
@@ -234,14 +247,36 @@ def allegheny(parcels: pd.DataFrame, sales: pd.DataFrame, points: pd.DataFrame) 
     sheriff = (s["SALECODE"] == "1") | (s["INSTRTYP"] == "SD")
     arm = s["SALECODE"].isin(ALLEGHENY_ARM) & (price >= MIN_PRICE) & ~s["INSTRTYP"].isin(ALLEGHENY_NOT_A_TRANSFER | {"QC"}) & ~sheriff
     s["kind"] = np.select([sheriff, arm], ["sheriff", "arm"], "nominal")
-    s = s[s["kind"] != "nominal"].drop_duplicates(["pid", "date", "kind"]).copy()
-    # No buyer names: the buyer is the owner on today's roll, known only for each parcel's latest transfer.
+    s = s[s["kind"] != "nominal"].drop_duplicates(["pid", "date", "kind"]).reset_index(drop=True)
+
+    # No buyer names. A sale's buyer is the owner on the first roll that records that sale (its recording or sale date
+    # as the parcel's latest): the archived monthly rolls of 2019–2020 first, then today's. Failing that, today's owner
+    # where the parcel has not changed hands since.
+    s["cls"], s["grp"], s["typed_by"] = "unknown", None, None
+    archived = {k: _allegheny_owner(v) for k, v in sorted((rolls or {}).items())}
+    for label, r in [*archived.items(), ("current", _allegheny_owner(p))]:
+        todo = s["cls"] == "unknown"
+        if not todo.any():
+            break
+        m = s.loc[todo, ["pid", "rec", "sold"]].reset_index().merge(r[["pid", "rec", "sold", "cls", "grp"]], on="pid", suffixes=("", "_r"))
+        hit = m[(m["rec"] == m["rec_r"]) | (m["sold"].notna() & (m["sold"] == m["sold_r"]))].drop_duplicates("index").set_index("index")
+        s.loc[hit.index, "cls"] = hit["cls"]
+        s.loc[hit.index, "grp"] = hit["grp"]
+        s.loc[hit.index, "typed_by"] = label
     latest = s["rec"].values >= s["pid"].map(last).fillna(pd.Timestamp("1900-01-01")).values
+    rest = (s["cls"] == "unknown") & latest
     cur = p.set_index("pid")
-    s["cls"] = np.where(latest, s["pid"].map(cur["cls"]).fillna("unknown"), "unknown")
-    s["grp"] = np.where(latest, s["pid"].map(cur["grp"]), None)
+    s.loc[rest, "cls"] = s.loc[rest, "pid"].map(cur["cls"]).fillna("unknown")
+    s.loc[rest, "grp"] = s.loc[rest, "pid"].map(cur["grp"])
+    s.loc[rest, "typed_by"] = "current"
+    s["cls"] = s["cls"].fillna("unknown")
     s["grp"] = s["grp"].where(s["cls"] == "entity", None)
-    size = p[p["res"] & p["grp"].notna()].groupby("grp").size().astype(float)
+    arm_s = s[s["kind"] == "arm"]
+    log("    Allegheny County buyer types: " + ", ".join(f"{y}: {(g['cls'] != 'unknown').mean():.0%}" for y, g in arm_s.groupby(arm_s["date"].dt.year))
+        + f" (archived rolls typed {int(arm_s['typed_by'].isin(list(archived)).sum()):,} sales)")
+    # A group's size: the most residential parcels it held on any roll, today's or an archived one.
+    held = [p[p["res"] & p["grp"].notna()].groupby("grp").size()] + [r[r["res"] & r["grp"].notna()].groupby("grp").size() for r in archived.values()]
+    size = pd.concat(held, axis=1).fillna(0).max(axis=1).astype(float)
     roll = str(p["ASOFDATE"].dropna().max())[:7] if "ASOFDATE" in p else pd.Timestamp.today().strftime("%Y-%m")
     return _finish("42003", p, s, size, names=None, nkeys=None, roll=roll)
 
@@ -338,7 +373,7 @@ class Ownership:
         log("ownership and buyers (county parcel and deed records)")
         if only is None or "42" in only:
             self.counties["42101"] = philadelphia(*fetch.philadelphia())
-            self.counties["42003"] = allegheny(*fetch.allegheny())
+            self.counties["42003"] = allegheny(*fetch.allegheny(), rolls=fetch.allegheny_snapshots())
         self.values: dict[str, dict] = {}
         self.series: dict[str, dict] = {}
         ends = [c["end"] for c in self.counties.values()]
@@ -434,11 +469,12 @@ class Ownership:
                 known = 100 * den / total if total else 0
                 if known < MIN_KNOWN:
                     v[fid], m[fid] = None, "no_figure"
-                    x[fid] = (f"Allegheny County publishes no buyer names, so a buyer's type comes from the owner on today's roll; that is known for only "
-                              f"{known:.0f}% of these sales (the rest have changed hands again), too few to report.")
+                    x[fid] = (f"Allegheny County publishes no buyer names, so a buyer's type comes from the owner on the first county roll that records "
+                              f"the sale; that is known for only {known:.0f}% of these sales, too few to report.")
                     return
-                if known < 99.5:
-                    x[fid] = f"Buyer type known for {known:.0f}% of these sales: Allegheny County publishes no buyer names, so it is the parcel's owner on today's roll, where the parcel has not sold again."
+                if known < 95:
+                    x[fid] = (f"Buyer type known for {known:.0f}% of these sales: Allegheny County publishes no buyer names, so it is the owner on the "
+                              f"first county roll that records the sale (archived 2019–2020 rolls, then today's).")
             v[fid] = _pct(num, den)
 
         n12, k12 = g(a12, "n"), g(a12, "known")
@@ -497,8 +533,14 @@ class Ownership:
             if grp in inst.index and (grp not in label or n > label[grp][0]):
                 label[grp] = (n, owner)
         rows = []
-        for grp in holds[holds.index.isin(inst.index)].sort_values(ascending=False).index[:TOP]:
-            rows.append({"name": label.get(grp, (0, grp.split(":", 1)[1]))[1], "parcels": int(holds[grp]), "homes_1to4": int(homes.get(grp, 0)),
+        for grp in holds[holds.index.isin(inst.index)].sort_values(ascending=False).index:
+            if len(rows) == TOP:
+                break
+            name = label.get(grp, (0, grp.split(":", 1)[1]))[1]
+            # Companies only: a name that reads as a person's is never listed, whatever group it landed in.
+            if classify(name) != "entity":
+                continue
+            rows.append({"name": name, "kind": "company", "parcels": int(holds[grp]), "homes_1to4": int(homes.get(grp, 0)),
                          "names": int(c["nkeys"].get(grp, 1)), "bought_12m": int(b12.get(grp, 0)), "bought_since2021": int(bsi.get(grp, 0)),
                          "tier": int(c["tier"][grp])})
         towns = ["pa/philadelphia"] if fips == "42101" else []

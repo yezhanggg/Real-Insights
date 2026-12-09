@@ -251,7 +251,7 @@ describe('new fields', () => {
     expect(methodApproved('county-growth-score')).toBe(false);
     expect(fieldsAt('county').some((f) => f.id === 'growth_score')).toBe(false);
     expect(screenable('county').some((f) => f.id === 'growth_rank')).toBe(false);
-    expect(liveFields().some((f) => f.model)).toBe(false);
+    expect(liveFields().some((f) => f.model === 'county-growth-score')).toBe(false);
     // The plain ratios and growth rates are not modelled: they show.
     expect(screenable('county').map((f) => f.id)).toEqual(expect.arrayContaining(['rent_to_income', 'home_value_to_income', 'jobs_growth_yearly', 'gdp_growth_yearly']));
   });

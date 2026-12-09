@@ -4,7 +4,7 @@
 import { methodApproved, sourceName } from './catalog.js';
 import { CoreError, rowOrThrow } from './place.js';
 import type { PlaceRef } from './types.js';
-import { Data, refOf } from './values.js';
+import { Data, num, refOf } from './values.js';
 
 export const OWNERS_METHOD = 'institutional-buyers';
 
@@ -14,6 +14,8 @@ export interface TopOwner {
   /** Residential parcels on the current roll (1–4 unit homes, apartment buildings, homes over shops). */
   parcels: number;
   homes1to4: number;
+  /** Its 1–4 unit homes as a share of the place's (own_parcels_1to4), in percent; null when the place has no count. */
+  shareOfHomes: number | null;
   /** How many name variants and linked companies were taken together. */
   names: number;
   /** Market purchases of 1–4 unit homes: past 12 months, since January 2021. */
@@ -50,7 +52,9 @@ export async function topOwners(data: Data, token: string, opts: { limit?: numbe
   const list = file.lists[row.t];
   const notes = [...file.notes];
   if (!list && Object.keys(file.lists).length) notes.push(`The list is countywide (${file.county}); it is not split by town.`);
-  const raw = list ?? file.lists[file.county] ?? null;
+  // Companies only: a row that is not marked as one is never shown, so no person can be named.
+  const raw = (list ?? file.lists[file.county] ?? null)?.filter((o) => o.kind === 'company') ?? null;
+  const homes = list ? num(row, 'own_parcels_1to4') : null;
   return {
     place: refOf(row, level),
     county: file.county,
@@ -66,6 +70,7 @@ export async function topOwners(data: Data, token: string, opts: { limit?: numbe
           name: o.name,
           parcels: o.parcels,
           homes1to4: o.homes_1to4,
+          shareOfHomes: homes ? Math.round((o.homes_1to4 / homes) * 10000) / 100 : null,
           names: o.names,
           bought12m: o.bought_12m,
           boughtSince2021: o.bought_since2021,

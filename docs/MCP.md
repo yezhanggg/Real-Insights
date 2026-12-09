@@ -12,6 +12,7 @@ Vision REAL is a remote MCP server at **`https://www.vision-real.co/mcp`**. Any 
 | `get_place` | A datasheet: every value with source, vintage, margin, reliability, benchmarks, missing reasons |
 | `compare_places` | 2–6 places, rates in points and amounts in percent against a baseline |
 | `rank_within` | The places inside a place ranked by one value: a city's ZIPs or tracts, a county's towns, ZIPs or tracts, a state's counties or towns |
+| `top_owners` | The largest institutional owners (companies only, never people) in Philadelphia, or the counts for Allegheny County, which publishes no owner names |
 | `screen_places` | Criteria → ranked places, with the criteria in words and what was left out |
 | `get_series` | One field's history, nominal and after inflation, with unusual years flagged |
 | `find_edges` | The sharpest differences between neighboring tracts that are beyond the margins of error |

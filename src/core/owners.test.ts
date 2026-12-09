@@ -18,10 +18,12 @@ const PHL: OwnersFile = {
   since: '2021-01 to 2026-06',
   lists: {
     'county/42101': [
-      { name: 'EXAMPLE HOMES LLC', parcels: 420, homes_1to4: 410, names: 6, bought_12m: 12, bought_since2021: 150, tier: 2 },
-      { name: 'SAMPLE RENTALS LP', parcels: 35, homes_1to4: 35, names: 1, bought_12m: 0, bought_since2021: 4, tier: 1 },
+      { name: 'EXAMPLE HOMES LLC', kind: 'company', parcels: 420, homes_1to4: 410, names: 6, bought_12m: 12, bought_since2021: 150, tier: 2 },
+      { name: 'SAMPLE RENTALS LP', kind: 'company', parcels: 35, homes_1to4: 35, names: 1, bought_12m: 0, bought_since2021: 4, tier: 1 },
+      // A person who slipped into a file must never be named.
+      { name: 'DOE JANE', kind: 'person', parcels: 30, homes_1to4: 30, names: 1, bought_12m: 0, bought_since2021: 0, tier: 1 },
     ],
-    'pa/philadelphia': [{ name: 'EXAMPLE HOMES LLC', parcels: 420, homes_1to4: 410, names: 6, bought_12m: 12, bought_since2021: 150, tier: 2 }],
+    'pa/philadelphia': [{ name: 'EXAMPLE HOMES LLC', kind: 'company', parcels: 420, homes_1to4: 410, names: 6, bought_12m: 12, bought_since2021: 150, tier: 2 }],
   },
   summary: { groups: 2, groups_100: 1, parcels: 455 },
   notes: ['Owners are grouped when their names match apart from legal form.'],
@@ -41,16 +43,21 @@ describe('ownership and buyers', () => {
     expect(catalog.methods.find((m) => m.id === OWNERS_METHOD)).toBeTruthy();
   });
 
-  it('shows nothing while the method is not approved', async () => {
-    expect(methodApproved(OWNERS_METHOD)).toBe(false);
-    for (const lv of ['county', 'town', 'zip', 'tract'] as const) {
-      expect(fieldsAt(lv).some((f) => f.section === 'ownership')).toBe(false);
-      expect(screenable(lv).some((f) => f.section === 'ownership')).toBe(false);
-    }
-    expect(liveFields().some((f) => f.model === OWNERS_METHOD)).toBe(false);
+  it('is live now that the author approved the method', async () => {
+    expect(methodApproved(OWNERS_METHOD)).toBe(true);
+    for (const lv of ['county', 'town', 'zip', 'tract'] as const) expect(fieldsAt(lv).some((f) => f.section === 'ownership')).toBe(true);
+    expect(screenable('zip').map((f) => f.id)).toContain('own_inst_buyer_share_12m');
+    expect(liveFields().some((f) => f.model === OWNERS_METHOD)).toBe(true);
+    // Places the release has no parcel records for leave the whole section out.
     const sheet = await getPlace(data(), 'county/42101');
     expect(sheet.sections.some((s) => s.id === 'ownership')).toBe(false);
-    await expect(topOwners(data(), 'county/42101')).rejects.toMatchObject({ code: 'no_data' });
+    expect((await topOwners(data(), 'county/42101')).owners?.length).toBe(2);
+  });
+
+  it('never names a person', async () => {
+    const r = await topOwners(data(), 'county/42101', { limit: 100 });
+    expect(r.owners?.map((o) => o.name)).not.toContain('DOE JANE');
+    expect(r.owners?.every((o) => o.name !== 'DOE JANE')).toBe(true);
   });
 
   it('lists the largest institutional owners with their source, once approved', async () => {

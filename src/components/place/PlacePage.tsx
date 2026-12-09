@@ -14,6 +14,7 @@ import SaveButton from '../account/SaveButton';
 import { DataProblem, tokenName } from './DataSoon';
 import { PlaceSearch } from './PlaceSearch';
 import { Within } from './PlacePanel';
+import { OwnershipExtras } from './Ownership';
 
 const KEY = ['population', 'median_household_income', 'median_gross_rent', 'median_home_value'];
 const vintageText = (v: string) => v.replace(/^(\d{4})-(\d{4})$/, '$1–$2');
@@ -188,6 +189,7 @@ function Sheet({ sheet, print }: { sheet: Datasheet; print?: boolean }) {
       {sheet.sections.map((s) => (
         <section key={s.id} className={cx('mt-6 rounded-2xl bg-white px-5 py-2 ring-1 ring-stone-200', print && 'break-inside-avoid')}>
           <h2 className="pt-3 font-display text-title font-bold text-slate-900">{s.title}</h2>
+          {s.id === 'ownership' && <OwnershipExtras sheet={sheet} values={s.values} limit={10} />}
           <ul className="divide-y divide-stone-100">
             {s.values.map((v) => (
               <ValueRow key={v.field} v={v} token={t} print={print} />

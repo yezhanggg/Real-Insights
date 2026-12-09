@@ -100,3 +100,35 @@ def allegheny() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     sales = _whole(pd.read_csv(s, dtype=str, keep_default_na=False, na_values=[""]), s, 400_000)
     points = _whole(pd.read_csv(c, dtype={"PIN": str}, usecols=["PIN", "LAT", "LONG"]), c, 500_000).rename(columns={"PIN": "PARID", "LONG": "LON"})
     return parcels, sales, points
+
+
+# Allegheny County's archived monthly rolls on WPRDC (owner class and mailing address as they stood then), so a sale's
+# buyer can be typed from the first roll that shows it, even if the parcel has sold again since. 2017-09 predates the
+# series; the zips hold 2019-08 to 2019-11 and 2020-01, -02, -03, -07, -08 and -11.
+ALLEGHENY_SNAPSHOTS = {
+    "s2019.zip": "https://data.wprdc.org/dataset/2b3df818-601e-4f06-b150-643557229491/resource/abb205ca-6ec1-4bf1-b7d9-f9fb23478161/download/selected-2019-assessments.zip",
+    "s2020.zip": "https://data.wprdc.org/dataset/2b3df818-601e-4f06-b150-643557229491/resource/42c37141-aaff-46ef-9c76-faf4ef7b041a/download/selected-2020-assessments.csv.zip",
+}
+SNAPSHOT_COLS = ["PARID", "OWNERDESC", "TAXCODE", "USEDESC", "RECORDDATE", "SALEDATE",
+                 "CHANGENOTICEADDRESS1", "CHANGENOTICEADDRESS2", "CHANGENOTICEADDRESS3", "CHANGENOTICEADDRESS4"]
+
+
+def allegheny_snapshots() -> dict[str, pd.DataFrame]:
+    """{'2019-08': roll, …}: each archived roll, only the columns owners.py needs (kept as a small file after the first read)."""
+    import zipfile
+    d = RAW / "owners" / "allegheny" / "snapshots"
+    out: dict[str, pd.DataFrame] = {}
+    for name, url in ALLEGHENY_SNAPSHOTS.items():
+        z = download(url, d / name)
+        with zipfile.ZipFile(z) as zf:
+            for member in sorted(m for m in zf.namelist() if m.endswith("-assessments.csv")):
+                label = member[:7]
+                small = d / f"{label}.csv.gz"
+                if not small.exists():
+                    log(f"  Allegheny County roll of {label} (WPRDC archive)")
+                    with zf.open(member) as f:
+                        df = pd.read_csv(f, dtype=str, usecols=lambda c: c in SNAPSHOT_COLS, keep_default_na=False, na_values=[""])
+                    _whole(df, small, 500_000)
+                    df.to_csv(small, index=False, compression="gzip")
+                out[label] = pd.read_csv(small, dtype=str, keep_default_na=False, na_values=[""])
+    return out

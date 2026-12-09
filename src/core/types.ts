@@ -127,7 +127,8 @@ export interface OwnersFile {
   /** The past 12 months and the since-2021 span, for the purchase counts. */
   window?: string;
   since?: string;
-  lists: Record<string, { name: string; parcels: number; homes_1to4: number; names: number; bought_12m: number; bought_since2021: number; tier: number }[]>;
+  /** kind is always 'company': topOwners() drops anything else, so a person is never named. */
+  lists: Record<string, { name: string; kind: string; parcels: number; homes_1to4: number; names: number; bought_12m: number; bought_since2021: number; tier: number }[]>;
   summary: { groups: number; groups_100: number; parcels: number };
   notes: string[];
 }

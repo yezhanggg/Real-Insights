@@ -5,6 +5,7 @@ import type { StoryKind, StorySpec } from '../core/story';
 import type { SearchHit } from '../core/search';
 import type { ParcelResult } from '../core/parcel';
 import type { WithinResult } from '../core/within';
+import type { TopOwnersResult } from '../core/owners';
 
 export class ApiError extends Error {
   constructor(public code: string, message: string, public hint?: string, public status = 0) {
@@ -56,6 +57,7 @@ export const api = {
   screen: (c: ScreenCriteria) => getData<ScreenResult>('screen', { c: JSON.stringify(c) }),
   parcel: (address: string) => getData<ParcelResult>('parcel', { address }),
   within: (t: string, level?: string, field?: string, order?: 'asc' | 'desc') => getData<WithinResult>('within', { t, level, field, order }),
+  owners: (t: string, limit = 10) => getData<TopOwnersResult>('owners', { t, limit }),
 };
 
 export interface Loaded<T> {

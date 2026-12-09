@@ -12,6 +12,7 @@ import { DealError, sketch, type DealInput, type DealInputs } from './deal.js';
 import { buildBrief, checkBrief, type Finding } from './brief.js';
 import { lookupAddress } from './parcel.js';
 import { rankWithin } from './within.js';
+import { topOwners } from './owners.js';
 
 /** What a tool may know about its caller: who they are, and how to save a file for them (when accounts exist). */
 export interface ToolContext {
@@ -103,7 +104,7 @@ export const TOOLS: Tool[] = [
   {
     name: 'get_place',
     title: 'A place\'s datasheet',
-    description: 'Every value for one place, grouped in sections (people and ages, race and origin, households and moves, education, health and internet, income and work, jobs, housing, renting, building, growth). Each value has its number and formatted text, source, vintage, margin of error and reliability, a basis note when it comes from a larger place, the same value for the county, state and nation, and a reason when missing.',
+    description: 'Every value for one place, grouped in sections (people and ages, race and origin, households and moves, education, health and internet, income and work, jobs, housing, renting, building, growth, and for Philadelphia and Allegheny County places ownership and buyers: home sales, the shares bought by companies, institutional owners and private buyers, institutional and absentee ownership, from county parcel and deed records). Each value has its number and formatted text, source, vintage, margin of error and reliability, a basis note when it comes from a larger place, the same value for the county, state and nation, and a reason when missing.',
     inputSchema: { type: 'object', properties: { place: token }, required: ['place'], additionalProperties: false },
     annotations: RO,
     run: async (data, a) => lean(await getPlace(data, String(a.place ?? ''))),
@@ -187,6 +188,14 @@ export const TOOLS: Tool[] = [
       const n = Math.max(1, Math.min(200, Number(a.limit ?? 25) || 25));
       return { ...r, rows: r.rows.slice(0, n), fields: undefined };
     },
+  },
+  {
+    name: 'top_owners',
+    title: 'Largest institutional owners',
+    description: 'The companies holding the most residential parcels in a county or town that has county parcel records (Philadelphia, Allegheny County): each with its parcels, 1–4 unit homes and their share of the place\'s homes, how many name variants were taken together, and its purchases over the past 12 months and since 2021. Company names as on the public roll; people are never named. Allegheny County publishes no owner names, so there the answer has no list, only counts, and says why. Quote the source and roll date.',
+    inputSchema: { type: 'object', properties: { place: token, limit: { type: 'number', description: 'Owners to return, 1–100 (default 25).' } }, required: ['place'], additionalProperties: false },
+    annotations: RO,
+    run: async (data, a) => topOwners(data, String(a.place ?? ''), { limit: a.limit != null ? Number(a.limit) : undefined }),
   },
   {
     name: 'get_series',

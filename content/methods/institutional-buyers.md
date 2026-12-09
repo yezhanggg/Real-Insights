@@ -109,7 +109,9 @@ institutional when its group is institutional now, so an investor that has since
   ZIP code outside 191; Allegheny: a ZIP code with less than half its land in the county, other than Pittsburgh's
   152), and outside Pennsylvania.
 - The largest institutional owners in Philadelphia, by residential parcels, with the names they hold them under and
-  their purchases (names of companies on the public roll; people are never listed).
+  their purchases. **Naming rule (approved by the author):** only companies are named, as they appear on the public
+  roll; a group whose name reads as a person's is skipped, and the site drops any list entry not marked as a company,
+  so a person is never named. Allegheny County's owners are not named (its open data has no names).
 
 **Thin data.** A share resting on fewer than 10 sales or homes is not given (too few cases). A share resting on fewer
 than 30 sales (50 homes for ownership shares) is shown with a note to read it with care and is left out of screens and
@@ -121,10 +123,18 @@ rankings.
   or non-profit when the parcel is tax-exempt or mailed to the City-County Building. Banks and other lenders can't be
   told apart from other companies, so they count as companies.
 - Without names, owner groups are companies sharing a mailing address (with its suite or mailbox number).
-- Without buyer names, a sale's buyer type is the owner class on today's roll, known only when the parcel has not
-  changed hands since (corrective deeds aside). Each share says what part of its sales was typed this way, and a share
-  for which that is under 75% is not given (most of 2018–2020 countywide). Parcels resold quickly, often bought by
-  investors, are the ones left out, so company shares in earlier years may read low.
+- Without buyer names, a sale's buyer type is the owner class on the **first county roll that records the sale** (the
+  roll whose latest recording date or sale date for the parcel is that sale's). The rolls are the county's archived
+  monthly rolls on WPRDC (2019-08 to 2019-11; 2020-01, -02, -03, -07, -08, -11), then today's. A sale no roll records
+  (the parcel changed hands again before the next roll) takes today's owner only if nothing was recorded since;
+  otherwise its buyer type is unknown. Typed this way: 95% of 2018 sales, 99% of 2019, 93% of 2020, then 76–94% for
+  2021–2025 (no archived rolls after 2020-11) and 99% for the latest 12 months. 2018 sales wait up to 18 months for the
+  first roll (2019-08), so quick resales are the ones missed there.
+- A share whose sales were typed for under 95% says what part was, and a share for which that is under 75% is not given. The sales
+  left untyped are mostly quick resales, often bought by investors, so company shares may read a little low where
+  coverage is lowest (2021–2022).
+- An owner group's size is the most residential parcels it held on any of these rolls, so an investor that held 10 or
+  more in 2019–2020 and has since sold counts as institutional, like Philadelphia's "bought 10 or more since 2018".
 
 ## Limits
 

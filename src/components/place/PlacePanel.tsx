@@ -17,6 +17,7 @@ import type { WithinResult, WithinRow } from '../../core/within';
 import SaveButton from '../account/SaveButton';
 import { Card } from './StoryPlayer';
 import { DataProblem, tokenName } from './DataSoon';
+import { OwnershipExtras } from './Ownership';
 
 const vintageText = (v: string) => v.replace(/^(\d{4})-(\d{4})$/, '$1–$2');
 const HEAD = ['population', 'population_growth_5yr', 'median_household_income', 'median_gross_rent', 'median_home_value', 'jobs'];
@@ -399,6 +400,7 @@ function Topics({ sheet }: { sheet: Datasheet }) {
         <span aria-hidden className={cx('pointer-events-none absolute inset-y-0 -left-1 w-8 bg-gradient-to-r from-[#fcfbfa] to-transparent transition-opacity', edges.left ? 'opacity-100' : 'opacity-0')} />
         <span aria-hidden className={cx('pointer-events-none absolute inset-y-0 -right-1 w-10 bg-gradient-to-l from-[#fcfbfa] to-transparent transition-opacity', edges.right ? 'opacity-100' : 'opacity-0')} />
       </div>
+      {s.id === 'ownership' && <OwnershipExtras sheet={sheet} values={s.values} limit={6} />}
       <ul className="divide-y divide-stone-100">
         {s.values.map((v) => (
           <li key={v.field} className="grid grid-cols-[6.75rem_minmax(0,1fr)] gap-3 py-3">

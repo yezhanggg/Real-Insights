@@ -23,7 +23,7 @@ browser ─► Supabase (Google sign-in, files, projects, MCP keys; row-level se
 | Path | Page | Notes |
 |---|---|---|
 | `/p` | `place/Places.tsx` | Search, the largest cities, the ways in |
-| `/p/<token>` | `place/PlacePage.tsx` | The datasheet: source chip, margin, reliability, benchmarks, missing reasons and history on every value |
+| `/p/<token>` | `place/PlacePage.tsx` | The datasheet: source chip, margin, reliability, benchmarks, missing reasons and history on every value; the same "Within" ranking as the map panel (rows open that place's page); **On the map** opens `/map?place=<token>` |
 | `/p/<token>/story[?kind=]` | `place/StoryPlayer.tsx` | **Visions**: tap-through cards (`core/story.ts`), "Read as a page", share, **Open as slides** (DeckCraft, `core/deck.ts`) |
 | `/p/<token>/print` | `place/PlacePage.tsx` | The datasheet for paper and Save as PDF |
 | `/screen` | `place/Screen.tsx` | Find markets |
@@ -34,6 +34,8 @@ browser ─► Supabase (Google sign-in, files, projects, MCP keys; row-level se
 | `/oauth/consent` | `account/Consent.tsx` | Where Supabase's OAuth server asks a person to allow an MCP client |
 
 Place pages, Find markets, Compare, Deal and Address follow `launched:` like the map: open in development, Coming soon in production until launch. `/me` and `/oauth/consent` work before launch, so a model can connect.
+
+**Before a data release is published.** With no release to read (no `data/out/` locally; no `DATA_BASE_URL` or `content/data-release.yaml` in production), `api/data.ts` answers every place endpoint with `503 { code: "no_release" }` and `/api/data/status` says `release: null`; none of it is cached, so the first request after publishing gets real answers. The pages never show a raw error for it. `place/DataSoon.tsx` is the one empty state ("Place data is on its way", with a link to the map and, for readers not yet subscribed, "Email me when it's live"): Places shows it under the search, a datasheet shows it under the place's name (read off its token), Visions, Compare and Find markets show it in place of results, Deal says to type your own rent, and the search box says search opens when the data is live instead of "no match". Any other failed read shows a short note with **Try again** (`DataProblem`; `useData()` has `retry`).
 
 ## Screens and routing
 
@@ -72,17 +74,18 @@ With `gate: map`, a not-yet-subscribed reader who opens any `/map…` link sees 
 | `railOpen`, `panelOpen`, `hintClosed` | the panels | VisionPitts-style fold into tabs |
 
 **Boundaries** (`src/lib/boundaries.ts`):
-- The map draws outlines only, with no fill, of one kind of place at a time: State, County, City, ZIP or Tract (County by default).
-- The shapes are PMTiles beside the data release (`pipeline/build_tiles.py`). States and counties are one national file each; cities, ZIPs and tracts are one file a state, and only the states in view load (eight at most) once the map settles.
+- The map draws outlines only, no colouring by value, of one kind of place at a time: State, County, City, ZIP or Tract. The first map of a visit picks the kind that suits the opening view (`levelForZoom()`: tracts at street level, as at the Philadelphia home view); after that the reader's choice stands. The selected shape gets a violet outline and the faintest tint.
+- The shapes are PMTiles beside the data release (`pipeline/build_tiles.py`), read straight from the browser with HTTP Range requests through the `pmtiles://` protocol. States and counties are one national file each; cities, ZIPs and tracts are one file a state, and only the states in view load (eight at most) once the map settles. `/api/data/tiles` says where they are (`base`) and which states have which levels.
 - Each shape's id is its token, so hover and selection are feature state.
 - Hovering shows the shape's name. A click selects the place: `selectPlace()` sets `place` and opens the panel.
-- Picking a place anywhere else (search, a ranking, a breadcrumb, `?place=`, the agent) also switches the outlines to its kind and flies there once its datasheet says where it is. On wide screens the camera leaves room for the side panels.
+- Picking a place anywhere else (search, a ranking, a breadcrumb, `?place=`, the agent) also switches the outlines to its kind and flies there once its datasheet says where it is (its interior point and area); when the flight ends and the outline has loaded, the camera eases to frame the whole outline (`shapeBounds()`, the camera request's `fit`), unless the reader has started moving the map. On wide screens the camera leaves room for the side panels; on phones it keeps the place above the bottom sheet.
+- Without shapes to draw (no release yet, or a release without tiles) the Boundaries section says so in a violet note, the "click any shape" hint is hidden, and a `?place=` link still flies to a city or state by name (Photon) while its datasheet says the data is on its way. If the tiles index fails to load, the note has **Try again** (`boundaryTry` in the store).
 
 **The place panel** (`place/PlacePanel.tsx`) has two tabs:
 - **Datasheet:**
   - up to six big numbers, each with its source and year
   - "Within": the places inside the place, ranked by any screenable value, from `/api/data/within`. A city ranks its ZIPs or tracts; a state its counties or cities; a tract shows its rank among its county's tracts. Rows click through.
-  - every value by topic, with margins and the county, state and U.S. benchmarks
+  - every value by topic, with margins and the county, state and U.S. benchmarks. Topic tabs use short labels (`TAB` in `PlacePanel.tsx`; a new section in `content/data/fields.yaml` shows its full title until it gets one) and scroll sideways when they don't fit, with a fade on the edge that has more.
 - **Visions:** the Visions cards in a phone-shaped player (`/p/<token>/story` is the full-screen one).
 
 The search box ("Ask the map") lists matching places from the data first, then addresses.
@@ -110,6 +113,28 @@ Pasted components live in `src/components/ui/` (the shadcn convention; `@/` maps
 - `api/agent.ts`: see [AGENT.md](AGENT.md). It imports `src/generated/content.json` at build time and reads layer GeoJSON over HTTP from its own deployment.
 - `api/subscribe.ts`: tries Buttondown, then Supabase (`supabase/migrations/0001_subscribers.sql`). In development it accepts the address without storing it. `src/lib/subscribe.ts` is the one client-side path to it.
 - `api/data.ts`, `api/mcp.ts`, `api/wellknown.ts`: Web-standard handlers (`export function GET(request)`). `vite.config.ts` runs them in development the way Vercel does, rewrites included. They import `src/core/*.js` (with `.js` extensions and JSON import attributes, because Vercel runs functions as native ES modules).
+
+## Where the place data and map shapes come from
+
+`src/core/source-node.ts` picks the release once per server instance:
+
+| Where | Data (functions) | Map shapes (browser) |
+|---|---|---|
+| `npm run dev` | `data/out/<release>/` (`DATA_RELEASE` names one, else the release in `content/data-release.yaml`, else the newest folder with a `release.json.gz`) | `/data-tiles/…`, served by `vite.config.ts` from the same release (or the newest one with tiles) with Range requests and open CORS |
+| Production | `DATA_BASE_URL/<release>/…json.gz` over HTTPS (`HttpSource`); the release is `DATA_RELEASE`, else the `id` in `content/data-release.yaml`; with neither, `DATA_BASE_URL` is the release folder itself. `DATA_BASE_URL` may also come from `base:` in that file | `<release folder>/tiles/` (or `TILES_BASE_URL`), fetched by the browser directly |
+
+What the host must do for production:
+- Serve every file publicly over HTTPS at `<base>/<release>/<key>.json.gz` (and `tiles/index.json`, `tiles/**/*.pmtiles`). A missing file may answer 404, 400 (Supabase) or 403 (S3-style buckets); anything else is an error, which is retried on the next request rather than cached.
+- For the `.pmtiles` files, which the browser reads cross-origin: answer `Range: bytes=…` with `206 Partial Content` and `Content-Range`; send `Access-Control-Allow-Origin: *` (or the site's origin) on GET and on the OPTIONS preflight, allowing the `Range` request header; expose `Content-Range`, `Content-Length` and `ETag` (`Access-Control-Expose-Headers`); never gzip them in transit (`Content-Encoding` must not be set, or the byte ranges break). Supabase Storage public buckets are made for this; check once after publishing:
+
+  ```bash
+  curl -sI -H 'Range: bytes=0-99' -H 'Origin: https://www.vision-real.co' "$TILES/state.pmtiles"   # 206, Content-Range, Access-Control-Allow-Origin
+  curl -s "$BASE/$RELEASE/release.json.gz" | gunzip | head -c 200                                  # the release id
+  curl -s https://www.vision-real.co/api/data/status                                               # {"release":{"id":…},"tiles":true}
+  ```
+- Release paths never change, so long caching is fine (`publish_release.py` uploads with `Cache-Control: public, max-age=31536000, immutable`).
+
+Responses from `/api/data` are cached at Vercel's edge for an hour only once a release is loaded.
 
 ## File map
 

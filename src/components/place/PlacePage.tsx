@@ -2,24 +2,27 @@
 // and the same value for the county, state and nation. Missing values say why. /p/<token>/print is the same sheet
 // laid out for paper ("Save as PDF").
 import { useEffect, useState } from 'react';
-import { ArrowRight, BookOpen, GitCompare, Info, Printer } from 'lucide-react';
-import { api, useData } from '../../lib/api';
-import { linkClick, placeHref } from '../../lib/router';
-import { LEVEL_LABEL } from '../../core/tokens';
+import { BookOpen, GitCompare, Info, MapPinned, Printer } from 'lucide-react';
+import { api, ApiError, isNoRelease, useData } from '../../lib/api';
+import { linkClick, navigate, placeHref } from '../../lib/router';
+import { LEVEL_LABEL, parse } from '../../core/tokens';
 import type { Benchmarked, Datasheet } from '../../core/types';
 import { cx } from '../../lib/format';
 import { site } from '../../lib/content';
 import { LineChart } from './charts';
 import SaveButton from '../account/SaveButton';
+import { DataProblem, tokenName } from './DataSoon';
+import { PlaceSearch } from './PlaceSearch';
+import { Within } from './PlacePanel';
 
 const KEY = ['population', 'median_household_income', 'median_gross_rent', 'median_home_value'];
 const vintageText = (v: string) => v.replace(/^(\d{4})-(\d{4})$/, '$1–$2');
 
 export function SourceChip({ v }: { v: Pick<Benchmarked, 'sourceName' | 'vintage'> }) {
   return (
-    <span className="inline-flex items-center rounded-full bg-stone-100 px-2 py-0.5 text-caption text-slate-600">
+    <span className="inline-flex flex-wrap items-center gap-x-1 rounded-[10px] bg-stone-100 px-2 py-0.5 text-caption text-slate-600">
       {v.sourceName.replace('Census ', '')}
-      {v.vintage && ` · ${vintageText(v.vintage)}`}
+      {v.vintage && <span className="whitespace-nowrap">· {vintageText(v.vintage)}</span>}
     </span>
   );
 }
@@ -138,6 +141,11 @@ function Sheet({ sheet, print }: { sheet: Datasheet; print?: boolean }) {
             >
               <GitCompare className="h-4 w-4 text-violet-600" /> Compare
             </a>
+            {sheet.place.level !== 'us' && sheet.place.level !== 'region' && (
+              <a href={`/map?place=${t}`} onClick={linkClick} className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 font-semibold text-slate-800 ring-1 ring-stone-200 hover:ring-violet-200">
+                <MapPinned className="h-4 w-4 text-violet-600" /> On the map
+              </a>
+            )}
             <a href={placeHref(t, 'print')} onClick={linkClick} className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 font-semibold text-slate-800 ring-1 ring-stone-200 hover:ring-violet-200">
               <Printer className="h-4 w-4 text-violet-600" /> Print or PDF
             </a>
@@ -158,6 +166,12 @@ function Sheet({ sheet, print }: { sheet: Datasheet; print?: boolean }) {
             </div>
           ))}
         </section>
+      )}
+
+      {!print && (
+        <div className="mt-6">
+          <Within key={t} sheet={sheet} onPick={(token) => (navigate(placeHref(token)), window.scrollTo({ top: 0 }))} />
+        </div>
       )}
 
       {sheet.notes.length > 0 && (
@@ -188,6 +202,31 @@ function Sheet({ sheet, print }: { sheet: Datasheet; print?: boolean }) {
   );
 }
 
+/** The datasheet can't be shown: no such place, the data isn't published yet, or the read failed. */
+function Unavailable({ token, error, retry }: { token: string; error: ApiError; retry: () => void }) {
+  const p = parse(token);
+  if (error.code === 'not_found' || error.code === 'not_a_token')
+    return (
+      <div className="rounded-2xl bg-white p-6 ring-1 ring-stone-200 sm:p-8">
+        <p className="text-xs font-medium uppercase tracking-[0.3em] text-violet-500">Places</p>
+        <h1 className="mt-3 font-display text-[26px] font-bold leading-tight tracking-tight text-slate-950">No place at this address.</h1>
+        <p className="mt-1.5 text-slate-600">{error.code === 'not_a_token' ? `“${token}” isn’t a place we know.` : error.message} Search by name instead.</p>
+        <PlaceSearch className="mt-5" />
+      </div>
+    );
+  return (
+    <>
+      {p && isNoRelease(error) && (
+        <header className="mb-6">
+          <p className="text-xs font-medium uppercase tracking-[0.3em] text-violet-500">{LEVEL_LABEL[p.level]}</p>
+          <h1 className="mt-3 font-display text-4xl font-bold tracking-tight text-slate-950 md:text-5xl">{tokenName(token)}</h1>
+        </header>
+      )}
+      <DataProblem error={error} retry={retry} lead={p && isNoRelease(error) ? 'Its datasheet opens here as soon as the data is live.' : undefined} />
+    </>
+  );
+}
+
 export default function PlacePage({ token, print }: { token: string; print?: boolean }) {
   const s = useData(token, () => api.place(token));
   useEffect(() => {
@@ -206,17 +245,8 @@ export default function PlacePage({ token, print }: { token: string; print?: boo
             </button>
           </div>
         )}
-        {s.loading && <p className="text-slate-500">Loading…</p>}
-        {s.error && (
-          <div className="rounded-2xl bg-white p-6 ring-1 ring-stone-200">
-            <h1 className="font-display text-display font-bold text-slate-900">{s.error.code === 'not_found' || s.error.code === 'not_a_token' ? 'No place at this address.' : 'The data is not available.'}</h1>
-            <p className="mt-2 text-slate-600">{s.error.message}</p>
-            {s.error.hint && <p className="mt-1 text-small text-slate-500">{s.error.hint}</p>}
-            <a href="/p" onClick={linkClick} className="mt-4 inline-flex items-center gap-1 font-semibold text-violet-700 hover:underline">
-              Find a place <ArrowRight className="h-4 w-4" />
-            </a>
-          </div>
-        )}
+        {s.loading && !s.data && <p className="text-slate-500">Loading the datasheet…</p>}
+        {s.error && <Unavailable token={token} error={s.error} retry={s.retry} />}
         {s.data && <Sheet sheet={s.data} print={print} />}
       </main>
     </div>

@@ -38,10 +38,10 @@ export interface StorySpec {
 }
 
 const KINDS: Record<StoryKind, string[]> = {
-  full: ['population', 'rent', 'burden', 'income', 'jobs', 'growth', 'value', 'tenure', 'building', 'edge', 'age'],
+  full: ['population', 'rent', 'burden', 'income', 'jobs', 'growth', 'value', 'tenure', 'building', 'edge', 'age', 'households'],
   economy: ['income', 'jobs', 'growth', 'rent', 'burden', 'building', 'value'],
   housing: ['rent', 'burden', 'value', 'tenure', 'building', 'edge'],
-  people: ['population', 'age', 'tenure', 'income'],
+  people: ['population', 'age', 'households', 'tenure', 'income'],
 };
 
 const pctChange = (a: number, b: number) => (a ? ((b - a) / a) * 100 : 0);
@@ -341,6 +341,38 @@ export async function buildStory(data: Data, token: string, kind: StoryKind = 'f
         sources: srcLine([v]),
         sourceIds: [v.source],
         cites: [v.display, '65', sb?.display ?? '', ok('median_age')?.display ?? '', v.vintage],
+      });
+    }
+    if (id === 'households') {
+      // Who shares a home here: the household types side by side; the headline leads with the larger of people
+      // living alone and households with children, against the state.
+      const alone = ok('pct_living_alone');
+      const kids = ok('pct_with_children');
+      if (!alone || !kids) continue;
+      const married = ok('pct_married_couple');
+      const single = ok('pct_single_parent');
+      const lead = alone.value! >= kids.value! ? alone : kids;
+      const sb = sheet.place.level !== 'state' ? benchOf(lead, st?.token) : undefined;
+      const headline = lead === alone ? `${alone.display} of households are one person living alone.` : `${kids.display} of households have children under 18.`;
+      const other = lead === alone ? `${kids.display} have children under 18.` : `${alone.display} are one person living alone.`;
+      const types: [Benchmarked | null, string][] = [
+        [alone, 'Living alone'],
+        [married, 'Married couples'],
+        [kids, 'With children under 18'],
+        [single, 'Single parents with children'],
+      ];
+      const parts = types.filter((x): x is [Benchmarked, string] => !!x[0]);
+      add({
+        id,
+        theme: 'paper',
+        kicker: 'Households',
+        headline,
+        big: { display: lead.display, label: lead === alone ? 'of households are people living alone' : 'of households have children under 18' },
+        chart: { type: 'bars', points: parts.map(([v, label]) => ({ label, value: v.value, display: v.display, highlight: v === lead })) },
+        context: [sb ? `Across ${stName}: ${sb.display}.` : '', other, married ? `${married.display} are married couples.` : ''].filter(Boolean).join(' '),
+        sources: srcLine(parts.map(([v]) => v)),
+        sourceIds: [alone.source],
+        cites: [...parts.map(([v]) => v.display), sb?.display ?? '', '18', alone.vintage],
       });
     }
   }

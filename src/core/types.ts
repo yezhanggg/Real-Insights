@@ -25,7 +25,7 @@ export interface FieldDef {
   kind: 'level' | 'rate';
   source: string | Record<string, string>;
   levels: Level[];
-  series?: 'acs_windows' | 'pep' | 'bps';
+  series?: 'acs_windows' | 'pep' | 'bps' | 'sales_years';
   screen?: boolean;
   money?: boolean;
   base?: { field: string; min: number };
@@ -36,7 +36,8 @@ export interface FieldDef {
 }
 export interface Catalog {
   sources: SourceDef[];
-  sections: { id: string; title: string }[];
+  /** partial: only some places have the section's values (county records); left out where none is loaded. */
+  sections: { id: string; title: string; partial?: boolean }[];
   fields: FieldDef[];
   methods: { id: string; title: string; approved: boolean; summary: string }[];
   release: { id: string; base?: string } | null;
@@ -112,6 +113,23 @@ export interface WithinFile {
   state: string;
   release: string;
   within: Record<string, Partial<Record<Level, string[]>>>;
+}
+/** owners/<county FIPS>: a county's largest institutional owners (pipeline/realinsights/release/owners.py). Company
+ * names from the public assessment roll; people are never listed. Lists are keyed by the county's or a town's token. */
+export interface OwnersFile {
+  release: string;
+  county: string;
+  source: string;
+  /** The assessment roll's month. */
+  vintage: string;
+  /** Residential parcels held countywide: institutional, large institutional. */
+  tiers: number[];
+  /** The past 12 months and the since-2021 span, for the purchase counts. */
+  window?: string;
+  since?: string;
+  lists: Record<string, { name: string; parcels: number; homes_1to4: number; names: number; bought_12m: number; bought_since2021: number; tier: number }[]>;
+  summary: { groups: number; groups_100: number; parcels: number };
+  notes: string[];
 }
 /** tiles/index.json, written by pipeline/build_tiles.py: which shape files exist, and each state's bounding box. */
 export interface TilesIndex {

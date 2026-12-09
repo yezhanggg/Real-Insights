@@ -27,14 +27,18 @@ export class LocalSource implements DataSource {
   }
 }
 
+// A file that isn't there: 404 from most hosts, 400 from Supabase Storage, 403 from S3-style buckets that don't list.
+const absent = (status: number) => status === 404 || status === 400 || status === 403;
+
 export class HttpSource implements DataSource {
   constructor(private base: string) {}
   async get<T>(key: string): Promise<T | null> {
     let r = await fetch(`${this.base.replace(/\/$/, '')}/${key}.json.gz`);
     // A few small files (tiles/index) are plain JSON.
-    if (r.status === 404 || r.status === 400) r = await fetch(`${this.base.replace(/\/$/, '')}/${key}.json`);
-    if (r.status === 404 || r.status === 400) return null;
+    if (absent(r.status)) r = await fetch(`${this.base.replace(/\/$/, '')}/${key}.json`);
+    if (absent(r.status)) return null;
     if (!r.ok) throw new Error(`data ${key}: HTTP ${r.status}`);
+    // decode() sniffs gzip, so a host that sends Content-Encoding: gzip (fetch unzips it) works too.
     return decode(new Uint8Array(await r.arrayBuffer())) as T;
   }
 }
@@ -46,11 +50,11 @@ export class MemorySource implements DataSource {
   }
 }
 
-/** The newest release folder under data/out (dev), or the release named in content/data-release.yaml. */
+/** The newest release folder under data/out (dev), or the one named by DATA_RELEASE or content/data-release.yaml. */
 export function localReleaseDir(root = process.cwd()): string | null {
   const out = resolve(root, process.env.DATA_DIR ?? 'data/out');
   if (!existsSync(out)) return null;
-  const named = catalog.release?.id;
+  const named = process.env.DATA_RELEASE || catalog.release?.id;
   if (named && existsSync(join(out, named))) return join(out, named);
   const all = readdirSync(out, { withFileTypes: true })
     .filter((d) => d.isDirectory() && existsSync(join(out, d.name, 'release.json.gz')))
@@ -59,22 +63,39 @@ export function localReleaseDir(root = process.cwd()): string | null {
   return all.length ? join(out, all[all.length - 1]) : null;
 }
 
-/** Where the browser loads map tiles (pipeline/build_tiles.py): the dev server in development, Storage in production. */
+/**
+ * The hosted release folder (production), from the environment or content/data-release.yaml:
+ *   DATA_BASE_URL  where releases live, e.g. https://<project>.supabase.co/storage/v1/object/public/data
+ *   DATA_RELEASE   which one, e.g. 2026-11-21 (else the id in content/data-release.yaml)
+ * With no release id at all, DATA_BASE_URL is taken to be the release folder itself.
+ */
+export function remoteRelease(): string | null {
+  const base = (process.env.DATA_BASE_URL || catalog.release?.base || '').trim().replace(/\/+$/, '');
+  if (!base) return null;
+  const id = (process.env.DATA_RELEASE || catalog.release?.id || '').trim();
+  return id ? `${base}/${id}` : base;
+}
+
+/**
+ * Where the browser loads map tiles (pipeline/build_tiles.py): the dev server in development, the release's tiles/
+ * folder in production, or TILES_BASE_URL when the tiles are hosted somewhere else. The host must answer Range
+ * requests (206) and send Access-Control-Allow-Origin, since the browser reads the .pmtiles files directly.
+ */
 export function tilesBase(): string | null {
   if (localReleaseDir()) return '/data-tiles';
-  const base = process.env.DATA_BASE_URL ?? catalog.release?.base;
-  const id = catalog.release?.id;
-  return base && id ? `${base.replace(/\/$/, '')}/${id}/tiles` : null;
+  const own = process.env.TILES_BASE_URL?.trim();
+  if (own) return own.replace(/\/+$/, '');
+  const remote = remoteRelease();
+  return remote ? `${remote}/tiles` : null;
 }
 
 let shared: Data | null = null;
 /** One reader per server instance, so warm functions keep their cache. */
 export function serverData(): Data {
   if (shared) return shared;
-  const base = process.env.DATA_BASE_URL ?? catalog.release?.base;
-  const id = catalog.release?.id;
   const local = localReleaseDir();
-  const ds: DataSource = local ? new LocalSource(local) : base && id ? new HttpSource(`${base.replace(/\/$/, '')}/${id}`) : new MemorySource({});
+  const remote = remoteRelease();
+  const ds: DataSource = local ? new LocalSource(local) : remote ? new HttpSource(remote) : new MemorySource({});
   shared = new Data(ds);
   return shared;
 }

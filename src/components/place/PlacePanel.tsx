@@ -6,16 +6,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { ArrowDownWideNarrow, ArrowUpNarrowWide, Check, ExternalLink, Link2, Maximize2, Pause, Play, RotateCcw, X } from 'lucide-react';
-import { api, useData } from '../../lib/api';
+import { api, isNoRelease, useData } from '../../lib/api';
 import { loadTiles, selectPlace } from '../../lib/boundaries';
 import { cx, longDate } from '../../lib/format';
 import { placeHref } from '../../lib/router';
 import { useApp } from '../../lib/store';
-import { LEVEL_LABEL } from '../../core/tokens';
+import { LEVEL_LABEL, parse, stateName } from '../../core/tokens';
 import type { Benchmarked, Datasheet, Level } from '../../core/types';
 import type { WithinResult, WithinRow } from '../../core/within';
 import SaveButton from '../account/SaveButton';
 import { Card } from './StoryPlayer';
+import { DataProblem, tokenName } from './DataSoon';
 
 const vintageText = (v: string) => v.replace(/^(\d{4})-(\d{4})$/, '$1–$2');
 const HEAD = ['population', 'population_growth_5yr', 'median_household_income', 'median_gross_rent', 'median_home_value', 'jobs'];
@@ -33,7 +34,21 @@ const SHORT: Record<string, string> = {
   housing_units: 'Homes',
   density: 'People per sq. mile',
 };
-const TAB: Record<string, string> = { people: 'People', income: 'Income', jobs: 'Economy', housing: 'Housing', rent: 'Rent', building: 'Building', growth: 'Growth' };
+// Short tab labels for the datasheet sections (content/data/fields.yaml); an unknown section shows its full title.
+const TAB: Record<string, string> = {
+  people: 'People',
+  origin: 'Origin',
+  households: 'Households',
+  education: 'Education',
+  health: 'Health',
+  income: 'Income',
+  jobs: 'Economy',
+  housing: 'Housing',
+  rent: 'Rent',
+  building: 'Building',
+  growth: 'Growth',
+  ownership: 'Ownership',
+};
 const LEVEL_TAB: Partial<Record<Level, string>> = { state: 'States', county: 'Counties', town: 'Cities', zip: 'ZIP codes', tract: 'Tracts' };
 
 function srcShort(v: Pick<Benchmarked, 'source' | 'sourceName' | 'vintage'>): string {
@@ -123,8 +138,28 @@ async function viewOf(sheet: Datasheet) {
     lat = (s + n) / 2;
     span = Math.max(e - w, (n - s) * 1.4);
   } else return null;
-  const zoom = Math.max(2.8, Math.min(14.5, Math.log2(360 / Math.max(span, 0.002)) - 0.45));
-  return { lng, lat, zoom, pitch: zoom < 9 ? 0 : 30, bearing: 0, name: sheet.place.name };
+  // A little room around the place, so its outline shows whole between the panels.
+  const zoom = Math.max(2.8, Math.min(14.5, Math.log2(360 / Math.max(span, 0.002)) - 0.9));
+  return { lng, lat, zoom, pitch: zoom < 9 ? 0 : 30, bearing: 0, name: sheet.place.name, fit: sheet.place.token };
+}
+
+/** Where a city or state is, by name (Photon, OpenStreetMap), for when its datasheet can't say. */
+async function roughView(token: string, signal: AbortSignal) {
+  const p = parse(token);
+  if (!p?.state || (p.level !== 'town' && p.level !== 'state')) return null;
+  const st = stateName(p.state);
+  const q = p.level === 'state' ? st : `${tokenName(token).replace(/, [A-Z]{2}$/, '')}, ${st}`;
+  try {
+    const r = await fetch(`https://photon.komoot.io/api/?limit=1&lang=en&osm_tag=place&bbox=-180,15,-60,72&q=${encodeURIComponent(q ?? '')}`, { signal });
+    const f = r.ok ? ((await r.json()) as { features?: { geometry: { coordinates: [number, number] }; properties: { extent?: [number, number, number, number] } }[] }).features?.[0] : null;
+    if (!f) return null;
+    const [w, n, e, so] = f.properties.extent ?? [0, 0, 0, 0];
+    const span = Math.max(Math.abs(e - w), Math.abs(n - so) * 1.4) || (p.level === 'state' ? 6 : 0.2);
+    const zoom = Math.max(4, Math.min(13, Math.log2(360 / span) - 0.45));
+    return { lng: f.geometry.coordinates[0], lat: f.geometry.coordinates[1], zoom, pitch: zoom < 9 ? 0 : 30, bearing: 0 };
+  } catch {
+    return null;
+  }
 }
 
 // ------------------------------------------------------------------ the big numbers
@@ -153,7 +188,7 @@ function KeyNumbers({ sheet }: { sheet: Datasheet }) {
 }
 
 // ------------------------------------------------------------------ the places inside, ranked
-function RankRow({ r, lo, hi, mark, me, unitMonth, within }: { r: WithinRow; lo: number; hi: number; mark: number | null; me: boolean; unitMonth: boolean; within?: string }) {
+function RankRow({ r, lo, hi, mark, me, unitMonth, within, onPick }: { r: WithinRow; lo: number; hi: number; mark: number | null; me: boolean; unitMonth: boolean; within?: string; onPick: (token: string) => void }) {
   // a ZIP or tract says which town it is in, unless the list is already inside that town
   const area = r.place.area && r.place.area !== within ? r.place.area : undefined;
   const pos = (v: number) => `${Math.max(0, Math.min(100, ((v - lo) / (hi - lo || 1)) * 100))}%`;
@@ -161,7 +196,7 @@ function RankRow({ r, lo, hi, mark, me, unitMonth, within }: { r: WithinRow; lo:
     <li>
       <button
         type="button"
-        onClick={() => selectPlace(r.place.token)}
+        onClick={() => onPick(r.place.token)}
         title={[r.moeDisplay && `${r.display} ${r.moeDisplay}`, r.source && `${r.source}, ${vintageText(r.vintage ?? '')}`, r.note].filter(Boolean).join(' · ') || undefined}
         className={cx('group grid w-full grid-cols-[1.6rem_minmax(0,1fr)_auto] items-center gap-2 rounded-lg px-1.5 py-1.5 text-left transition', me ? 'bg-violet-50 ring-1 ring-violet-200' : 'hover:bg-stone-50')}
       >
@@ -188,7 +223,8 @@ function RankRow({ r, lo, hi, mark, me, unitMonth, within }: { r: WithinRow; lo:
   );
 }
 
-function Within({ sheet }: { sheet: Datasheet }) {
+/** The places inside a place, ranked by one value. On the map a row selects that place; on a page it opens its datasheet. */
+export function Within({ sheet, onPick = (t) => selectPlace(t) }: { sheet: Datasheet; onPick?: (token: string) => void }) {
   const isTract = sheet.place.level === 'tract';
   const county = sheet.parents.find((p) => p.level === 'county');
   const parent = isTract ? county?.token : sheet.place.token;
@@ -264,7 +300,16 @@ function Within({ sheet }: { sheet: Datasheet }) {
         </div>
       )}
       {r.loading && !d && <p className="mt-3 text-caption text-slate-500">Ranking…</p>}
-      {r.error && <p className="mt-3 text-caption text-slate-500">{r.error.message}</p>}
+      {r.error && (
+        <p className="mt-3 text-caption text-slate-500">
+          {isNoRelease(r.error) ? 'The ranking opens when the place data is live.' : 'The ranking didn’t load.'}{' '}
+          {!isNoRelease(r.error) && (
+            <button type="button" onClick={r.retry} className="font-semibold text-violet-700 hover:underline">
+              Try again
+            </button>
+          )}
+        </p>
+      )}
       {d && (
         <>
           {d.parentValue && (
@@ -278,14 +323,14 @@ function Within({ sheet }: { sheet: Datasheet }) {
           ) : (
             <ol className={cx('mt-1.5 space-y-0.5', r.loading && 'opacity-60')}>
               {shown.map((x) => (
-                <RankRow key={x.place.token} r={x} lo={lo} hi={hi} mark={mark} me={x.place.token === sheet.place.token} unitMonth={month} within={d.parent.name} />
+                <RankRow key={x.place.token} r={x} lo={lo} hi={hi} mark={mark} me={x.place.token === sheet.place.token} unitMonth={month} within={d.parent.name} onPick={onPick} />
               ))}
               {tail && (
                 <>
                   <li className="px-2 text-caption text-slate-300" aria-hidden>
                     ⋯
                   </li>
-                  <RankRow r={tail} lo={lo} hi={hi} mark={mark} me unitMonth={month} within={d.parent.name} />
+                  <RankRow r={tail} lo={lo} hi={hi} mark={mark} me unitMonth={month} within={d.parent.name} onPick={onPick} />
                 </>
               )}
             </ol>
@@ -312,23 +357,47 @@ function Within({ sheet }: { sheet: Datasheet }) {
 // ------------------------------------------------------------------ every value, by topic
 function Topics({ sheet }: { sheet: Datasheet }) {
   const [sec, setSec] = useState(sheet.sections[0]?.id);
+  const row = useRef<HTMLDivElement>(null);
+  // The tab row scrolls sideways when the topics don't fit (eleven or more on a phone); a soft fade on either edge
+  // says there are more, and the picked tab is brought into view.
+  const [edges, setEdges] = useState({ left: false, right: false });
+  const measure = () => {
+    const el = row.current;
+    if (el) setEdges({ left: el.scrollLeft > 4, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 4 });
+  };
+  useEffect(() => {
+    measure();
+    const el = row.current;
+    if (!el) return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [sheet.sections.length]);
   const s = sheet.sections.find((x) => x.id === sec) ?? sheet.sections[0];
   if (!s) return null;
   return (
     <section aria-label="Every value">
-      <div className="scroll-quiet -mx-1 flex gap-4 overflow-x-auto border-b border-stone-200 px-1" role="tablist">
-        {sheet.sections.map((x) => (
-          <button
-            key={x.id}
-            type="button"
-            role="tab"
-            aria-selected={x.id === s.id}
-            onClick={() => setSec(x.id)}
-            className={cx('-mb-px shrink-0 border-b-2 pb-2 pt-1 text-[12px] font-semibold uppercase tracking-[0.12em] transition', x.id === s.id ? 'border-slate-900 text-slate-950' : 'border-transparent text-slate-400 hover:text-slate-700')}
-          >
-            {TAB[x.id] ?? x.title}
-          </button>
-        ))}
+      <div className="relative">
+        <div ref={row} onScroll={measure} className="scroll-quiet -mx-1 flex gap-4 overflow-x-auto border-b border-stone-200 px-1" role="tablist">
+          {sheet.sections.map((x) => (
+            <button
+              key={x.id}
+              type="button"
+              role="tab"
+              aria-selected={x.id === s.id}
+              title={x.title}
+              onClick={(e) => {
+                setSec(x.id);
+                e.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+              }}
+              className={cx('-mb-px shrink-0 whitespace-nowrap border-b-2 pb-2 pt-1 text-[12px] font-semibold uppercase tracking-[0.12em] transition', x.id === s.id ? 'border-slate-900 text-slate-950' : 'border-transparent text-slate-400 hover:text-slate-700')}
+            >
+              {TAB[x.id] ?? x.title}
+            </button>
+          ))}
+        </div>
+        <span aria-hidden className={cx('pointer-events-none absolute inset-y-0 -left-1 w-8 bg-gradient-to-r from-[#fcfbfa] to-transparent transition-opacity', edges.left ? 'opacity-100' : 'opacity-0')} />
+        <span aria-hidden className={cx('pointer-events-none absolute inset-y-0 -right-1 w-10 bg-gradient-to-l from-[#fcfbfa] to-transparent transition-opacity', edges.right ? 'opacity-100' : 'opacity-0')} />
       </div>
       <ul className="divide-y divide-stone-100">
         {s.values.map((v) => (
@@ -405,7 +474,7 @@ function Visions({ token }: { token: string }) {
     return () => cancelAnimationFrame(raf);
   }, [paused, n, i]);
 
-  if (s.error) return <p className="px-5 py-8 text-small text-slate-600">{s.error.message}</p>;
+  if (s.error) return <DataProblem variant="panel" error={s.error} retry={s.retry} title={isNoRelease(s.error) ? 'Visions are on their way' : 'The Visions didn’t load'} />;
   if (!s.data) return <p className="px-5 py-8 text-small text-slate-500">Loading the Visions…</p>;
   const btn = 'grid h-7 w-7 place-items-center rounded-full bg-black/25 text-white backdrop-blur hover:bg-black/40';
   return (
@@ -475,6 +544,16 @@ export default function PlacePanel({ token }: { token: string }) {
     useApp.setState({ placeFly: false });
     viewOf(sheet).then((v) => v && flyTo(v));
   }, [sheet, token, flyTo]);
+  // Before the place data is published there is no datasheet to say where a place is (a shared /map?place= link):
+  // find a city or a state by name on OpenStreetMap instead, so the map still goes there.
+  const noRelease = isNoRelease(s.error);
+  useEffect(() => {
+    if (!noRelease || !useApp.getState().placeFly) return;
+    useApp.setState({ placeFly: false });
+    const ctl = new AbortController();
+    roughView(token, ctl.signal).then((v) => v && flyTo(v));
+    return () => ctl.abort();
+  }, [noRelease, token, flyTo]);
 
   const kind = useMemo(() => {
     const k = sheet?.place.kind;
@@ -498,10 +577,10 @@ export default function PlacePanel({ token }: { token: string }) {
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 pt-1">
             <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-violet-600">
-              {sheet ? LEVEL_LABEL[sheet.place.level] : 'Place'}
+              {sheet ? LEVEL_LABEL[sheet.place.level] : (parse(token) && LEVEL_LABEL[parse(token)!.level]) || 'Place'}
               {kind && <span className="font-semibold text-slate-400"> · {kind}</span>}
             </p>
-            <h2 className="mt-1 font-display text-[28px] font-bold leading-[1.05] tracking-tight text-slate-950">{sheet?.place.name ?? '…'}</h2>
+            <h2 className="mt-1 font-display text-[28px] font-bold leading-[1.05] tracking-tight text-slate-950">{sheet?.place.name ?? tokenName(token)}</h2>
             {sheet && sheet.parents.filter((p) => p.level !== 'us' && p.level !== 'region').length > 0 && (
               <p className="mt-1 flex flex-wrap gap-x-1 text-small text-slate-500">
                 {sheet.place.area && !sheet.parents.some((p) => p.name === sheet.place.area) && <span>{sheet.place.area} ·</span>}
@@ -552,12 +631,15 @@ export default function PlacePanel({ token }: { token: string }) {
         </div>
       </div>
 
-      {s.error && (
-        <div className="px-5 py-8">
-          <p className="font-semibold text-slate-900">{s.error.code === 'not_found' ? 'No datasheet for this shape.' : 'The data is not available.'}</p>
-          <p className="mt-1 text-small text-slate-600">{s.error.message}</p>
-        </div>
-      )}
+      {s.error &&
+        (s.error.code === 'not_found' || s.error.code === 'not_a_token' ? (
+          <div className="px-5 py-6">
+            <p className="font-display text-lead font-bold text-slate-950">No datasheet for this shape</p>
+            <p className="mt-1.5 text-small text-slate-600">This release has no figures for it. Water, parks and a few special areas are drawn but not tabulated. Try the place around it.</p>
+          </div>
+        ) : (
+          <DataProblem variant="panel" error={s.error} retry={s.retry} lead={isNoRelease(s.error) ? `${tokenName(token)} opens here as soon as it is live: big numbers, the places inside it ranked, and its Visions.` : undefined} />
+        ))}
       {!sheet && s.loading && <p className="px-5 py-8 text-small text-slate-500">Loading the datasheet…</p>}
       {sheet && sheet.place.token === token && (
         <AnimatePresence mode="wait" initial={false}>

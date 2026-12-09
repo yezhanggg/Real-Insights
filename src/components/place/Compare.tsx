@@ -2,7 +2,8 @@
 // the baseline are percentage points for shares and percent for amounts.
 import { useEffect } from 'react';
 import { X } from 'lucide-react';
-import { api, useData } from '../../lib/api';
+import { api, isNoRelease, useData } from '../../lib/api';
+import { DataProblem, tokenName } from './DataSoon';
 import { linkClick, navigate, placeHref } from '../../lib/router';
 import { catalog } from '../../core/catalog';
 import { site } from '../../lib/content';
@@ -26,7 +27,7 @@ export default function Compare({ places, base }: { places: string[]; base: stri
         <p className="text-xs font-medium uppercase tracking-[0.36em] text-violet-500">Compare</p>
         <h1 className="mt-3 font-display text-4xl font-bold tracking-tight text-slate-950">Side by side.</h1>
         <div className="mt-6 flex flex-wrap items-center gap-2">
-          {(c.data?.places ?? places.map((t) => ({ token: t, name: t }))).map((p) => (
+          {(c.data?.places ?? places.map((t) => ({ token: t, name: tokenName(t) }))).map((p) => (
             <span key={p.token} className={cx('inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-small ring-1', p.token === base ? 'bg-violet-600 text-white ring-violet-600' : 'bg-white text-slate-800 ring-stone-200')}>
               <a href={placeHref(p.token)} onClick={linkClick} className="font-semibold hover:underline">
                 {p.name}
@@ -49,7 +50,11 @@ export default function Compare({ places, base }: { places: string[]; base: stri
           </div>
         )}
         {!ok && <p className="mt-8 text-slate-600">Add at least two places to compare them.</p>}
-        {c.error && <p className="mt-8 rounded-2xl bg-amber-50 p-4 text-small text-amber-900 ring-1 ring-amber-200">{c.error.message}</p>}
+        {c.error && (
+          <div className="mt-8">
+            <DataProblem variant="inline" error={c.error} retry={c.retry} title={isNoRelease(c.error) ? undefined : 'The comparison didn’t load'} lead={isNoRelease(c.error) ? 'Comparisons open as soon as it is live.' : undefined} />
+          </div>
+        )}
         {c.data && (
           <>
             {sections.map((s) => {

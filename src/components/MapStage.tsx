@@ -8,7 +8,7 @@ import { getLayer, site } from '../lib/content';
 import { buildLayers, layerIds, loadBasemap, loadDem, setupScene, VIOLET } from '../lib/map';
 import { coords } from '../lib/format';
 import { useApp, type MarkerSpec } from '../lib/store';
-import { boundaryClick, boundaryHover, boundaryLeave, resetBoundaries, syncBoundaries, syncSelected } from '../lib/boundaries';
+import { boundaryClick, boundaryHover, boundaryLeave, resetBoundaries, shapeBounds, syncBoundaries, syncSelected } from '../lib/boundaries';
 
 const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const esc = (s: unknown) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -132,14 +132,59 @@ export default function MapStage() {
   // ------------------------------------------------------------ camera
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !ready || !camera || camera.key === introKey.current) return;
-    // Keep what the camera goes to clear of the side panels on wide screens.
+    if (!map || !ready || !camera) return;
+    // The opening flight already goes to the first request; only the framing below is still to do.
+    const intro = camera.key === introKey.current;
+    // Keep what the camera goes to clear of the side panels on wide screens, and above the bottom sheet on phones.
     const st = useApp.getState();
-    const wide = map.getContainer().clientWidth >= 900;
-    const padding = { top: 0, bottom: 0, left: wide && st.railOpen ? 360 : 0, right: wide && st.panelOpen ? 460 : 0 };
+    const box = map.getContainer();
+    const wide = box.clientWidth >= 900;
+    const phone = box.clientWidth < 640;
+    const padding = { top: 0, bottom: phone && st.panelOpen ? Math.round(box.clientHeight * 0.5) : 0, left: wide && st.railOpen ? 360 : 0, right: wide && st.panelOpen ? 460 : 0 };
     const target = { center: [camera.lng, camera.lat] as [number, number], zoom: camera.zoom, pitch: camera.pitch, bearing: camera.bearing, padding };
-    if (reduceMotion()) map.jumpTo(target);
+    if (intro) {
+      /* flying already */
+    } else if (reduceMotion()) map.jumpTo(target);
     else map.flyTo({ ...target, duration: camera.duration ?? 2600, curve: 1.35, essential: true });
+    // A place's datasheet only knows its interior point and area; once its outline has loaded, frame all of it.
+    const token = camera.fit;
+    if (!token) return;
+    const key = camera.key;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // Never pull the camera away from someone who has started moving the map themselves.
+    let touched = false;
+    const touch = () => (touched = true);
+    for (const ev of ['mousedown', 'touchstart', 'wheel'] as const) map.on(ev, touch);
+    const fit = () => {
+      if (touched || map.isMoving() || useApp.getState().camera?.key !== key || useApp.getState().place !== token) return;
+      const b = shapeBounds(map, token);
+      if (!b) return;
+      // Where the outline is on screen now, and the room it has: the map less the panels, with a margin.
+      const pts = ([[b[0], b[1]], [b[0], b[3]], [b[2], b[1]], [b[2], b[3]]] as [number, number][]).map((c) => map.project(c));
+      const [x0, x1] = [Math.min(...pts.map((q) => q.x)), Math.max(...pts.map((q) => q.x))];
+      const [y0, y1] = [Math.min(...pts.map((q) => q.y)), Math.max(...pts.map((q) => q.y))];
+      const m = 64;
+      const [w, h] = [box.clientWidth - padding.left - padding.right, box.clientHeight - padding.top - padding.bottom];
+      if (w < 2 * m + 60 || h < 2 * m + 60 || x1 - x0 < 1 || y1 - y0 < 1) return;
+      const zoom = Math.min(15, map.getZoom() + Math.log2(Math.min((w - 2 * m) / (x1 - x0), (h - 2 * m) / (y1 - y0))));
+      const off = Math.hypot((x0 + x1) / 2 - (padding.left + w / 2), (y0 + y1) / 2 - (padding.top + h / 2));
+      if (Math.abs(zoom - map.getZoom()) < 0.3 && off < 40) return; // already framed
+      const to = { center: map.unproject([(x0 + x1) / 2, (y0 + y1) / 2]), zoom, padding };
+      if (reduceMotion()) map.jumpTo(to);
+      else map.easeTo({ ...to, duration: 900, essential: true });
+    };
+    const settled = () => {
+      // Shapes load ~200 ms after the map settles (syncBoundaries); then wait for their tiles.
+      timer = setTimeout(() => (map.areTilesLoaded() ? fit() : map.once('idle', fit)), 450);
+    };
+    if (reduceMotion()) settled(); // no flight to wait for, the opening one included
+    else map.once('moveend', settled);
+    return () => {
+      clearTimeout(timer);
+      map.off('moveend', settled);
+      map.off('idle', fit);
+      for (const ev of ['mousedown', 'touchstart', 'wheel'] as const) map.off(ev, touch);
+    };
   }, [camera, ready]);
 
   // ------------------------------------------------------------ the look: buildings, terrain, hill shading
@@ -174,12 +219,13 @@ export default function MapStage() {
 
   // ------------------------------------------------------------ boundaries (state, county, city, ZIP, tract) and the selected place
   const boundary = useApp((s) => s.boundary);
+  const boundaryTry = useApp((s) => s.boundaryTry);
   const place = useApp((s) => s.place);
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
     syncBoundaries(map).then(() => syncSelected(map));
-  }, [boundary, ready]);
+  }, [boundary, boundaryTry, ready]);
   useEffect(() => {
     const map = mapRef.current;
     if (map && ready) syncSelected(map);

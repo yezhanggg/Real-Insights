@@ -4,7 +4,7 @@
 // offers the places you opened last (kept in this browser only).
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Building2, Clock, Flag, Globe2, Grid3x3, Hash, Landmark, Loader2, MapPin, Search, X } from 'lucide-react';
-import { api } from '../../lib/api';
+import { api, isNoRelease } from '../../lib/api';
 import { navigate, placeHref } from '../../lib/router';
 import { LEVEL_LABEL } from '../../core/tokens';
 import type { SearchHit } from '../../core/search';
@@ -58,7 +58,7 @@ function highlight(name: string, q: string): ReactNode {
 export function PlaceSearch({ autoFocus, onPick, placeholder = 'Search a city, county, ZIP or state', className }: { autoFocus?: boolean; onPick?: (hit: SearchHit) => void; placeholder?: string; className?: string }) {
   const [q, setQ] = useState('');
   const [hits, setHits] = useState<SearchHit[]>([]);
-  const [status, setStatus] = useState<'idle' | 'loading' | 'done' | 'error'>('idle');
+  const [status, setStatus] = useState<'idle' | 'loading' | 'done' | 'error' | 'soon'>('idle');
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const [recent, setRecent] = useState<SearchHit[]>([]);
@@ -90,10 +90,10 @@ export function PlaceSearch({ autoFocus, onPick, placeholder = 'Search a city, c
           setActive(0);
           setStatus('done');
         })
-        .catch(() => {
+        .catch((e) => {
           if (n !== asked.current) return;
           setHits([]);
-          setStatus('error');
+          setStatus(isNoRelease(e) ? 'soon' : 'error');
         });
     }, 140);
   }, [query]);
@@ -232,6 +232,8 @@ export function PlaceSearch({ autoFocus, onPick, placeholder = 'Search a city, c
             </ul>
           ) : status === 'error' ? (
             <p className="px-4 py-4 text-small text-amber-800">Search isn’t answering right now. Try again in a moment.</p>
+          ) : status === 'soon' ? (
+            <p className="px-4 py-4 text-small text-slate-600">Place search opens as soon as the place data is live. It is on its way.</p>
           ) : (
             <div className="px-4 py-4 text-small text-slate-600">
               <p>

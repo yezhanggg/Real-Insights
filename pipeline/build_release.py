@@ -3,6 +3,8 @@
     python pipeline/build_release.py                 # the whole country (about an hour the first time; cached after)
     python pipeline/build_release.py --states pa     # one or more states (plus the national and state rows)
     python pipeline/build_release.py --no-edges      # skip tract neighbors (shapes download)
+    python pipeline/build_release.py --states pa --release zz-owners --draft institutional-buyers
+                                                     # a scratch release with a method not yet approved (never published)
 
 Writes data/out/<release id>/…json.gz (git-ignored). Publish with pipeline/publish_release.py. The file layout is
 described in docs/DATA.md; src/core/ reads it.
@@ -24,6 +26,7 @@ from realinsights.release import common  # noqa: E402
 from realinsights.release.common import OUT, REGION_NAMES, STATES, load_fields, log, write_gz  # noqa: E402
 from realinsights.release.geo import Geo, adjacency, areas, within  # noqa: E402
 from realinsights.release.other import bea, bps, cpi, imputed_note, job_fields, lodes, pep, permit_fields, yearly  # noqa: E402
+from realinsights.release.owners import METHOD as OWNERS, Ownership  # noqa: E402
 from realinsights.paths import ROOT  # noqa: E402
 
 import yaml  # noqa: E402
@@ -36,16 +39,22 @@ BEA_FIELDS = ("gdp", "personal_income_per_capita", "gdp_growth_yearly")
 SCORE = "county-growth-score"
 
 
-def model_weights(method: str) -> dict[str, float] | None:
-    """The weights of an author-approved model, or None. The method (content/methods/<id>.md) must say approved: true,
-    and its weights live outside the public repository, in nopush/methodology/<id>.json."""
+def model_weights(method: str, draft: bool = False) -> dict[str, float] | None:
+    """The weights of an author-approved model, or None. The method (content/methods/<id>.md) must say approved: true
+    (or be named with --draft, for a scratch release that is never published), and its weights live outside the public
+    repository, in nopush/methodology/<id>.json. A method whose front matter says `weights: none` writes every rule
+    in the method itself and gets {}."""
     md = ROOT / "content" / "methods" / f"{method}.md"
     w = ROOT / "nopush" / "methodology" / f"{method}.json"
-    if not md.exists() or not w.exists():
+    if not md.exists():
         return None
     head = md.read_text().split("---")
-    meta = yaml.safe_load(head[1]) if len(head) > 2 else {}
-    return json.loads(w.read_text())["weights"] if (meta or {}).get("approved") is True else None
+    meta = (yaml.safe_load(head[1]) if len(head) > 2 else {}) or {}
+    if meta.get("approved") is not True and not draft:
+        return None
+    if meta.get("weights") == "none":
+        return {}
+    return json.loads(w.read_text())["weights"] if w.exists() else None
 
 
 def source_at(f: dict, level: str) -> str:
@@ -54,13 +63,15 @@ def source_at(f: dict, level: str) -> str:
 
 
 class Builder:
-    def __init__(self, only: set[str] | None, release: str, edges: bool):
+    def __init__(self, only: set[str] | None, release: str, edges: bool, drafts: frozenset[str] = frozenset()):
         self.only = only
         self.release = release
         self.edges = edges
+        self.drafts = drafts
         # A modelled field is built only while its method is approved (and its weights are on this machine).
-        self.weights = {m: model_weights(m) for m in {f["model"] for f in load_fields() if f.get("model")}}
-        self.fields = [f for f in load_fields() if not f.get("model") or self.weights.get(f["model"])]
+        self.weights = {m: model_weights(m, m in drafts) for m in {f["model"] for f in load_fields() if f.get("model")}}
+        self.fields = [f for f in load_fields() if not f.get("model") or self.weights.get(f["model"]) is not None]
+        self.owners: Ownership | None = None  # ownership fields from county parcel records (owners.py)
         self.acs_vintage = common.window_label(common.ACS_YEAR)
         w = common.acs_windows()
         self.acs_gap = w[-1] - w[-2]
@@ -228,6 +239,11 @@ class Builder:
         return [f["id"] for f in self.fields if level in f["levels"]]
 
     def put(self, key: str, obj: Any) -> None:
+        if key == "release" and self.drafts:
+            obj["drafts"] = sorted(self.drafts)  # built with methods not yet approved: publish_release.py refuses it
+        if self.owners:  # adds the ownership values to the file, and writes its own files (owners/…, tract series)
+            for k, o in self.owners.augment(key, obj):
+                self.bytes += write_gz(self.dir / f"{k}.json.gz", o)
         self.bytes += write_gz(self.dir / f"{key}.json.gz", obj)
 
     # ------------------------------------------------------------------ the build
@@ -240,6 +256,8 @@ class Builder:
         zips = geo.zips()
         tracts = geo.tracts(towns)
         area = areas(towns, counties, zips, tracts)
+        if self.weights.get(OWNERS) is not None:
+            self.owners = Ownership(towns, self.only)
         log("population estimates, permits, CPI")
         P = pep()
         B = bps()
@@ -504,6 +522,8 @@ def main() -> None:
     ap.add_argument("--release", default=dt.date.today().isoformat())
     ap.add_argument("--no-edges", action="store_true")
     ap.add_argument("--acs-year", type=int, help="last year of the ACS 5-year release (default: the newest on the Census API)")
+    ap.add_argument("--draft", default="", help="comma-separated methods (content/methods/<id>.md) to build before they are approved, "
+                    "for a scratch release to review; the release says so and publish_release.py refuses it")
     a = ap.parse_args()
     only = None
     if a.states:
@@ -511,7 +531,7 @@ def main() -> None:
         only = {by_abbr[s.strip().lower()] for s in a.states.split(",")}
     common.set_acs_year(a.acs_year or common.latest_acs_year())
     log(f"ACS 5-year {common.window_label(common.ACS_YEAR)}")
-    Builder(only, a.release, not a.no_edges).run()
+    Builder(only, a.release, not a.no_edges, frozenset(m.strip() for m in a.draft.split(",") if m.strip())).run()
 
 
 if __name__ == "__main__":

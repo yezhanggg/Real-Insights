@@ -5,7 +5,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import SaveButton from '../account/SaveButton';
 import { Download, FileText, Pause, Play, Presentation, Share2, X } from 'lucide-react';
-import { api, useData } from '../../lib/api';
+import { api, isNoRelease, useData } from '../../lib/api';
+import { DataProblem, tokenName } from './DataSoon';
 import { linkClick, navigate, placeHref } from '../../lib/router';
 import type { StoryCard, StoryKind } from '../../core/story';
 import { cx } from '../../lib/format';
@@ -136,9 +137,9 @@ export default function StoryPlayer({ token, kind = 'full' }: { token: string; k
   if (s.error)
     return (
       <div className="grid min-h-full place-items-center bg-[#0f0c1d] p-8 text-center text-white">
-        <div>
-          <p className="text-lead">{s.error.message}</p>
-          <a href={placeHref(token)} onClick={linkClick} className="mt-3 inline-block font-semibold text-violet-300 hover:underline">
+        <div className="grid justify-items-center gap-5">
+          <DataProblem variant="dark" error={s.error} retry={s.retry} title={isNoRelease(s.error) ? `${tokenName(token)}: Visions are on their way` : undefined} />
+          <a href={placeHref(token)} onClick={linkClick} className="text-small font-semibold text-violet-300 hover:underline">
             Back to the place
           </a>
         </div>

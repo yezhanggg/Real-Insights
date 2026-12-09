@@ -18,11 +18,15 @@ export const BOUNDARIES: { id: BoundaryLevel; label: string; one: string; minzoo
   { id: 'tract', label: 'Tract', one: 'census tracts', minzoom: 8.5 },
 ];
 const MIN = Object.fromEntries(BOUNDARIES.map((b) => [b.id, b.minzoom])) as Record<BoundaryLevel, number>;
+/** The kind of place whose outlines suit a zoom: a few to a few dozen shapes on screen. */
+export const levelForZoom = (z: number): BoundaryLevel => (z >= 11.5 ? 'tract' : z >= 9.5 ? 'town' : z >= 5.5 ? 'county' : 'state');
 const NATIONAL = new Set<BoundaryLevel>(['state', 'county']);
 const WIDTH: Record<BoundaryLevel, number> = { state: 1.8, county: 1.4, town: 1.3, zip: 1.2, tract: 1 };
 const MAX_STATES = 8;
 
 interface TilesInfo {
+  /** The data release in use; null before one is published. */
+  release?: string | null;
   base: string | null;
   states: Record<string, { bbox?: [number, number, number, number]; town?: boolean; zip?: boolean; tract?: boolean }>;
   levels: { state?: boolean; county?: boolean };
@@ -91,7 +95,8 @@ function ensureSource(map: MLMap, info: TilesInfo, level: BoundaryLevel, st: str
       source: id,
       'source-layer': level,
       minzoom: MIN[level],
-      paint: { 'fill-color': VIOLET, 'fill-opacity': ['case', sel, 0.12, hov, 0.06, 0] },
+      // Outlines only: no colouring by value. The selected shape gets the faintest tint so it reads as picked.
+      paint: { 'fill-color': VIOLET, 'fill-opacity': ['case', sel, 0.07, hov, 0.04, 0] },
     } as unknown as maplibregl.FillLayerSpecification,
     at,
   );
@@ -131,13 +136,16 @@ export async function syncBoundaries(map: MLMap) {
   let info: TilesInfo;
   try {
     info = await loadTiles();
-  } catch (e) {
-    return useApp.setState({ boundaryInfo: { status: 'error', message: e instanceof Error ? e.message : String(e) } });
+  } catch {
+    if (useApp.getState().boundary === level) useApp.setState({ boundaryInfo: { status: 'error', message: 'The boundary shapes didn’t load.' } });
+    return;
   }
   if (useApp.getState().boundary !== level) return;
-  if (!info.base) return useApp.setState({ boundaryInfo: { status: 'no_tiles', message: 'Boundary shapes are not published for this data release yet (pipeline/build_tiles.py).' } });
+  // Before a data release is published there are no shapes to draw (the live site until then): say so plainly.
+  if (!info.release) return useApp.setState({ boundaryInfo: { status: 'soon', message: 'Boundary shapes go up with the place data, which is on its way. Search, datasets and Ask the map work now.' } });
+  if (!info.base) return useApp.setState({ boundaryInfo: { status: 'no_tiles', message: 'Boundary shapes for this data release are on their way. Search a place to open its datasheet in the meantime.' } });
   const one = BOUNDARIES.find((b) => b.id === level)!;
-  if (NATIONAL.has(level) && !info.levels[level as 'state' | 'county']) return useApp.setState({ boundaryInfo: { status: 'no_tiles', message: `The ${one.one} are not in this release's shapes yet (pipeline/build_tiles.py --levels ${level}).` } });
+  if (NATIONAL.has(level) && !info.levels[level as 'state' | 'county']) return useApp.setState({ boundaryInfo: { status: 'no_tiles', message: `The ${one.one} aren’t drawn for this data release yet. Pick another kind of place.` } });
   if (map.getZoom() < MIN[level]) return useApp.setState({ boundaryInfo: { status: 'zoom', message: `Zoom in to see ${one.one}.` } });
   if (NATIONAL.has(level)) ensureSource(map, info, level, '');
   else {
@@ -159,6 +167,26 @@ export function syncSelected(map: MLMap) {
     if (want && boundaryOf(want) === lv) map.setFeatureState({ source: src, sourceLayer: lv, id: want }, { sel: true });
   }
   selected = want;
+}
+
+/** The bounding box of a place's outline, from the shape tiles loaded so far; null when none are. */
+export function shapeBounds(map: MLMap, token: string): [number, number, number, number] | null {
+  const level = boundaryOf(token);
+  if (!level) return null;
+  let b: [number, number, number, number] | null = null;
+  const grow = (c: number[]) => {
+    const [x, y] = c;
+    b = b ? [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)] : [x, y, x, y];
+  };
+  for (const src of sources) {
+    if (levelOfSrc(src) !== level || !map.getSource(src)) continue;
+    for (const f of map.querySourceFeatures(src, { sourceLayer: level, filter: ['==', ['get', 't'], token] })) {
+      const g = f.geometry;
+      const rings = g.type === 'Polygon' ? g.coordinates : g.type === 'MultiPolygon' ? g.coordinates.flat() : [];
+      for (const ring of rings) for (const c of ring) grow(c);
+    }
+  }
+  return b;
 }
 
 function visibleFills(map: MLMap): string[] {

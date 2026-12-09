@@ -4,7 +4,7 @@
 // Top-center: a one-line hint until something is selected.
 import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Download, Home, Info, LocateFixed, Lock, MapPinned, MousePointerClick, Search, X } from 'lucide-react';
+import { Download, Home, Hourglass, Info, LocateFixed, Lock, MapPinned, MousePointerClick, Search, Unplug, X } from 'lucide-react';
 import { getLayer, layers, site } from '../lib/content';
 import { bytes, coords, cx, formatValue, longDate } from '../lib/format';
 import { navigate } from '../lib/router';
@@ -15,7 +15,7 @@ import MapStage from './MapStage';
 import ChatBox from './ChatBox';
 import Legend from './Legend';
 import { PanelFrame, Rail, Section, SPRING_TAB, Switch } from './primitives';
-import { BOUNDARIES, selectPlace } from '../lib/boundaries';
+import { BOUNDARIES, levelForZoom, selectPlace } from '../lib/boundaries';
 import PlacePanel from './place/PlacePanel';
 import { Badge } from './ui';
 
@@ -132,8 +132,20 @@ function BoundarySection() {
           </button>
         ))}
       </div>
-      {level && info && info.status !== 'ok' && info.message && <p className={cx('rounded-lg px-2.5 py-2 text-caption', info.status === 'zoom' ? 'bg-stone-50 text-slate-600 ring-1 ring-stone-200' : 'bg-amber-50 text-amber-900 ring-1 ring-amber-200')}>{info.message}</p>}
-      <p className="px-1 text-caption text-slate-600">{level ? 'Click any shape for its datasheet and Visions.' : 'Boundaries are off. Pick a kind of place to outline it.'}</p>
+      {level && info && info.status !== 'ok' && info.message && (
+        <div className={cx('flex items-start gap-2 rounded-lg px-2.5 py-2 text-caption', info.status === 'zoom' ? 'bg-stone-50 text-slate-600 ring-1 ring-stone-200' : 'bg-violet-50/70 text-violet-950 ring-1 ring-violet-100')} role="status">
+          {info.status === 'soon' || info.status === 'no_tiles' ? <Hourglass className="mt-px h-3.5 w-3.5 shrink-0 text-violet-500" aria-hidden /> : info.status === 'error' ? <Unplug className="mt-px h-3.5 w-3.5 shrink-0 text-violet-500" aria-hidden /> : null}
+          <span className="min-w-0">
+            {info.message}
+            {info.status === 'error' && (
+              <button type="button" onClick={() => set({ boundaryTry: useApp.getState().boundaryTry + 1 })} className="ml-1 font-semibold text-violet-700 hover:underline">
+                Try again
+              </button>
+            )}
+          </span>
+        </div>
+      )}
+      {(!info || info.status === 'ok' || info.status === 'zoom' || !level) && <p className="px-1 text-caption text-slate-600">{level ? 'Click any shape for its datasheet and Visions.' : 'Boundaries are off. Pick a kind of place to outline it.'}</p>}
     </div>
   );
 }
@@ -304,6 +316,8 @@ function DatasetDetails() {
 }
 
 // ------------------------------------------------------------------ the screen
+/** The first map of the visit picks the outlines for the opening view; after that the reader's choice stands. */
+let opened = false;
 export default function MapTool({ focus }: { focus?: string }) {
   const set = useApp((s) => s.set);
   const railOpen = useApp((s) => s.railOpen);
@@ -325,10 +339,14 @@ export default function MapTool({ focus }: { focus?: string }) {
     toggleLayer(l.id, true);
   }, [focus]);
 
-  // /map?place=<token>: open with that place selected and the map on it.
+  // /map?place=<token>: open with that place selected and the map on it. Otherwise outline the kind of place that
+  // fits the opening view, so there are shapes to click straight away (tracts at street level, not one county).
   useEffect(() => {
     const t = new URLSearchParams(location.search).get('place');
     if (t) selectPlace(t);
+    else if (!opened && !focus && !useApp.getState().place) set({ boundary: levelForZoom(site.home.zoom) });
+    opened = true;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Keep the address in step with the dataset in view and the selected place, so it can be shared.
@@ -338,7 +356,9 @@ export default function MapTool({ focus }: { focus?: string }) {
     if (location.pathname + location.search !== want) navigate(want, { replace: true });
   }, [active, place]);
 
-  const showHint = !active.length && !hintClosed && !place;
+  // The hint promises shapes to click; leave it out while there are none to draw.
+  const shapes = useApp((s) => !s.boundaryInfo || s.boundaryInfo.status === 'ok' || s.boundaryInfo.status === 'zoom');
+  const showHint = !active.length && !hintClosed && !place && shapes;
 
   return (
     <div className="relative h-full overflow-hidden">

@@ -32,6 +32,7 @@ export async function getPlace(data: Data, token: string): Promise<Datasheet> {
   const seriesRow = seriesShard?.rows[row.t] ?? {};
   const withHistory = new Set(Object.entries(seriesRow).filter(([, pts]) => pts.filter((x) => x != null).length >= 2).map(([f]) => f));
 
+  const partial = new Set(catalog.sections.filter((s) => s.partial).map((s) => s.id));
   const sections = catalog.sections
     .map((s) => ({
       id: s.id,
@@ -52,7 +53,9 @@ export async function getPlace(data: Data, token: string): Promise<Datasheet> {
           return v;
         }),
     }))
-    .filter((s) => s.values.length);
+    // A partial section (ownership: county records, so far two counties) is left out where the release holds none of
+    // it, rather than shown as a column of "not loaded".
+    .filter((s) => s.values.length && !(partial.has(s.id) && s.values.every((v) => v.missing === 'not_loaded')));
 
   const notes: string[] = [];
   const flags = row.f ?? [];

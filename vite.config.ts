@@ -18,16 +18,21 @@ function devApi(): Plugin {
       } catch {
         /* no .env: the agent and subscribe endpoints answer "not configured" */
       }
-      // Map tiles from the local release (pipeline/build_tiles.py), with Range requests like Storage serves them.
+      // Map tiles from the local release (pipeline/build_tiles.py), served the way production must serve them: Range
+      // requests answered 206 with Content-Range, and CORS open, since the browser reads the .pmtiles files directly.
       server.middlewares.use('/data-tiles', (req, res, next) => {
-        const out = resolve(__dirname, 'data/out');
+        const out = resolve(__dirname, process.env.DATA_DIR ?? 'data/out');
         if (!existsSync(out)) return next();
-        const rel = readdirSync(out).filter((d) => existsSync(resolve(out, d, 'tiles'))).sort().pop();
+        // The release the data API reads when it is named (DATA_RELEASE), else the newest one that has tiles.
+        const named = process.env.DATA_RELEASE;
+        const rel = named && existsSync(resolve(out, named, 'tiles')) ? named : readdirSync(out).filter((d) => existsSync(resolve(out, d, 'tiles'))).sort().pop();
         const path = resolve(out, rel ?? '', 'tiles', '.' + decodeURIComponent((req.url ?? '').split('?')[0]));
         if (!rel || !path.startsWith(resolve(out, rel, 'tiles')) || !existsSync(path) || !statSync(path).isFile()) return next();
         const size = statSync(path).size;
         const m = /bytes=(\d+)-(\d*)/.exec(req.headers.range ?? '');
         res.setHeader('accept-ranges', 'bytes');
+        res.setHeader('access-control-allow-origin', '*');
+        res.setHeader('access-control-expose-headers', 'content-range, content-length, etag');
         res.setHeader('content-type', path.endsWith('.json') ? 'application/json' : 'application/octet-stream');
         if (!m) {
           res.setHeader('content-length', size);

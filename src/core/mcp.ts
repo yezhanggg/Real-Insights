@@ -103,7 +103,7 @@ export const TOOLS: Tool[] = [
   {
     name: 'get_place',
     title: 'A place\'s datasheet',
-    description: 'Every value for one place, grouped in sections (people, income and work, housing, renting, building). Each value has its number and formatted text, source, vintage, margin of error and reliability, a basis note when it comes from a larger place, the same value for the county, state and nation, and a reason when missing.',
+    description: 'Every value for one place, grouped in sections (people and ages, race and origin, households and moves, education, health and internet, income and work, jobs, housing, renting, building, growth). Each value has its number and formatted text, source, vintage, margin of error and reliability, a basis note when it comes from a larger place, the same value for the county, state and nation, and a reason when missing.',
     inputSchema: { type: 'object', properties: { place: token }, required: ['place'], additionalProperties: false },
     annotations: RO,
     run: async (data, a) => lean(await getPlace(data, String(a.place ?? ''))),

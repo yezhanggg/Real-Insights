@@ -7,7 +7,7 @@ const acs = { source: 'acs5', vintage: '2020-2024' };
 const pep = { source: 'pep', vintage: '2025' };
 const bps = { source: 'bps', vintage: '2016-2025' };
 const der = { source: 'derived', vintage: '2016-2025' };
-const ACS_FIELDS = ['median_gross_rent', 'median_household_income', 'median_home_value', 'pct_renter', 'pct_owner', 'pct_65_plus', 'median_age', 'poverty_rate', 'pct_rent_burden_30', 'pct_rent_burden_50', 'renter_households', 'pct_built_2000_later', 'housing_units', 'households'];
+const ACS_FIELDS = ['median_gross_rent', 'median_household_income', 'median_home_value', 'pct_renter', 'pct_owner', 'pct_65_plus', 'median_age', 'poverty_rate', 'pct_rent_burden_30', 'pct_rent_burden_50', 'renter_households', 'pct_built_2000_later', 'housing_units', 'households', 'pct_living_alone', 'pct_with_children', 'pct_married_couple', 'pct_single_parent', 'pct_hispanic', 'pct_moved_past_year'];
 const fieldsAcs = Object.fromEntries(ACS_FIELDS.map((f) => [f, acs]));
 const lodes = { source: 'lodes', vintage: '2024' };
 const placeFields = { ...fieldsAcs, population: pep, permits_units_10yr: bps, permits_units_5plus_10yr: bps, permits_pct_5plus_10yr: der, jobs: lodes, pct_jobs_high_wage: lodes, jobs_per_resident: { source: 'derived', vintage: '2024' } };
@@ -34,7 +34,7 @@ const states: TableShard = {
       n: 'Pennsylvania',
       k: 'state',
       p: ['region/northeast', 'us'],
-      v: { population: 13059432, median_gross_rent: 1209, median_household_income: 77971, median_home_value: 254500, pct_renter: 30.9, pct_owner: 69.1, pct_65_plus: 19.9, pct_rent_burden_30: 47.6, jobs: 5957234, pct_jobs_high_wage: 59.9 },
+      v: { population: 13059432, median_gross_rent: 1209, median_household_income: 77971, median_home_value: 254500, pct_renter: 30.9, pct_owner: 69.1, pct_65_plus: 19.9, pct_rent_burden_30: 47.6, jobs: 5957234, pct_jobs_high_wage: 59.9, pct_living_alone: [29.9, 0.2], pct_with_children: [26.4, 0.2] },
     },
   ],
 };
@@ -82,6 +82,12 @@ const towns: TableShard = {
         permits_units_5plus_10yr: 51686,
         permits_pct_5plus_10yr: 86.8,
         poverty_rate: null,
+        pct_living_alone: [38.4, 0.5],
+        pct_with_children: [24.1, 0.4],
+        pct_married_couple: [28.3, 0.5],
+        pct_single_parent: [8.9, 0.3],
+        pct_hispanic: [16.1, 0.1],
+        pct_moved_past_year: [13.2, 0.4],
       },
       m: { poverty_rate: 'suppressed' },
     },

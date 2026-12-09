@@ -6,6 +6,8 @@ export interface CameraRequest extends View {
   /** Changes on every request so the same view can be asked for twice. */
   key: number;
   duration?: number;
+  /** A place token: once the flight ends and its shape has loaded, frame the whole outline (src/lib/boundaries.ts). */
+  fit?: string;
 }
 
 export interface MarkerSpec {
@@ -35,7 +37,8 @@ export interface MapLook {
 /** The boundary layer drawn on the map: which kind of shape, and whether the map is zoomed in enough to show it. */
 export type BoundaryLevel = 'state' | 'county' | 'town' | 'zip' | 'tract';
 export interface BoundaryInfo {
-  status: 'zoom' | 'loading' | 'ok' | 'error' | 'no_tiles';
+  /** soon: no data release is published yet; no_tiles: a release without shapes; error: the shapes didn't load. */
+  status: 'zoom' | 'loading' | 'ok' | 'error' | 'no_tiles' | 'soon';
   message?: string;
 }
 
@@ -52,6 +55,8 @@ interface State {
   /** Outlines of one kind of place (src/lib/boundaries.ts); click one to open its datasheet. */
   boundary: BoundaryLevel | null;
   boundaryInfo: BoundaryInfo | null;
+  /** Bumped by "Try again" when the shapes didn't load. */
+  boundaryTry: number;
   /** The selected place (a token): its datasheet and Visions open in the right panel. */
   place: string | null;
   /** Fly to the selected place once its datasheet has loaded (it was picked from a list, not on the map). */
@@ -64,7 +69,7 @@ interface State {
   /** The Subscribe pop-up, and where to go once the reader is in. */
   subscribeOpen: boolean;
   subscribeNext: string | null;
-  flyTo: (v: View, duration?: number) => void;
+  flyTo: (v: View & { fit?: string }, duration?: number) => void;
   set: (p: Partial<State>) => void;
 }
 
@@ -98,6 +103,7 @@ export const useApp = create<State>((set) => ({
   feature: null,
   boundary: 'county',
   boundaryInfo: null,
+  boundaryTry: 0,
   place: null,
   placeFly: false,
   placeTab: 'sheet',

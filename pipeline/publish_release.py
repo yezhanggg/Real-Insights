@@ -11,6 +11,8 @@ the MCP server then read the new release. Old releases stay in the bucket until 
 from __future__ import annotations
 
 import argparse
+import gzip
+import json
 import os
 import sys
 import threading
@@ -48,6 +50,9 @@ def main() -> None:
     rel = a.release or (releases[-1] if releases else None)
     if not rel or not (OUT / rel / "release.json.gz").exists():
         sys.exit(f"No release to publish under {OUT} (build one with pipeline/build_release.py).")
+    drafts = json.loads(gzip.decompress((OUT / rel / "release.json.gz").read_bytes())).get("drafts")
+    if drafts:
+        sys.exit(f"Release {rel} was built with methods not yet approved ({', '.join(drafts)}, --draft): it is for review only.")
     head = {"authorization": f"Bearer {key}", "apikey": key}
     r = requests.post(f"{url}/storage/v1/bucket", headers=head, json={"id": BUCKET, "name": BUCKET, "public": True}, timeout=30)
     if r.status_code not in (200, 201) and "already exists" not in r.text.lower() and r.status_code != 409:

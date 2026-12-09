@@ -1,5 +1,5 @@
 // The one way the website reads place data: /api/data (api/data.ts), which calls src/core/ on the server.
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { CompareResult, Datasheet, EdgesResult, ScreenCriteria, ScreenResult, SeriesResult } from '../core/types';
 import type { StoryKind, StorySpec } from '../core/story';
 import type { SearchHit } from '../core/search';
@@ -20,18 +20,32 @@ export function getData<T>(name: string, params: Record<string, string | number 
   const url = `/api/data/${name}${q.size ? `?${q}` : ''}`;
   let p = cache.get(url) as Promise<T> | undefined;
   if (!p) {
-    p = fetch(url).then(async (r) => {
-      const body = await r.json().catch(() => ({ ok: false, code: 'bad_reply', message: 'The data service did not answer.' }));
-      if (!body.ok) throw new ApiError(body.code ?? 'error', body.message ?? 'Something went wrong.', body.hint, r.status);
-      return body as T;
-    });
+    p = fetch(url).then(
+      async (r) => {
+        const body = await r.json().catch(() => ({ ok: false, code: 'bad_reply', message: 'The data service didn’t answer. Try again in a moment.' }));
+        if (!body.ok) throw new ApiError(body.code ?? 'error', body.message ?? 'Something went wrong.', body.hint, r.status);
+        return body as T;
+      },
+      () => {
+        throw new ApiError('offline', 'The data service didn’t answer. Check the connection and try again.');
+      },
+    );
     p.catch(() => cache.delete(url));
     cache.set(url, p);
   }
   return p;
 }
 
+/** The place data isn't published yet (api/data.ts answers 503 "no_release"). Pages show "on its way", not an error. */
+export const isNoRelease = (e: unknown) => e instanceof ApiError && (e.code === 'no_release' || (e.code === 'no_data' && /no data release/i.test(e.message)));
+
+export interface DataStatus {
+  release: { id: string; built: string | null } | null;
+  tiles: boolean;
+}
+
 export const api = {
+  status: () => getData<DataStatus>('status'),
   place: (t: string) => getData<Datasheet>('place', { t }),
   story: (t: string, kind: StoryKind = 'full') => getData<StorySpec>('story', { t, kind }),
   series: (t: string, field: string) => getData<SeriesResult>('series', { t, field }),
@@ -48,21 +62,25 @@ export interface Loaded<T> {
   data: T | null;
   error: ApiError | null;
   loading: boolean;
+  /** Load again (after an error; failed reads are not cached). */
+  retry: () => void;
 }
 /** Loads once per key; a new key starts over. */
 export function useData<T>(key: string | null, load: () => Promise<T>): Loaded<T> {
-  const [state, setState] = useState<Loaded<T>>({ data: null, error: null, loading: !!key });
+  const [state, setState] = useState<Omit<Loaded<T>, 'retry'>>({ data: null, error: null, loading: !!key });
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!key) return setState({ data: null, error: null, loading: false });
     let live = true;
     setState((s) => ({ data: s.data, error: null, loading: true }));
     load()
       .then((data) => live && setState({ data, error: null, loading: false }))
-      .catch((e) => live && setState({ data: null, error: e instanceof ApiError ? e : new ApiError('error', String(e)), loading: false }));
+      .catch((e) => live && setState({ data: null, error: e instanceof ApiError ? e : new ApiError('error', 'Something went wrong reading the data.'), loading: false }));
     return () => {
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
-  return state;
+  }, [key, attempt]);
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
+  return { ...state, retry };
 }

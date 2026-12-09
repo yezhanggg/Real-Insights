@@ -1,7 +1,8 @@
 // /p — find any place: a search box, the largest cities, and the three ways in (datasheet, compare, find markets).
 import { useEffect } from 'react';
 import { ArrowRight } from 'lucide-react';
-import { api, useData } from '../../lib/api';
+import { api, isNoRelease, useData } from '../../lib/api';
+import { DataSoon } from './DataSoon';
 import { linkClick, placeHref } from '../../lib/router';
 import { site } from '../../lib/content';
 import { PlaceSearch } from './PlaceSearch';
@@ -17,6 +18,7 @@ const EXAMPLES: [string, string][] = [
 
 export default function Places() {
   const top = useData('top', () => api.top(undefined, 12));
+  const soon = isNoRelease(top.error);
   useEffect(() => {
     document.title = `Places · ${site.title}`;
   }, []);
@@ -42,6 +44,7 @@ export default function Places() {
           </a>{' '}
           for its tract, flood zone and parcel record.
         </p>
+        {soon && <DataSoon variant="inline" className="mt-6" lead="Search, the datasheets, Find markets and Compare open as soon as it is live." />}
         <div className="mt-6 grid gap-3 sm:grid-cols-3">
           <a href="/screen" onClick={linkClick} className="group rounded-2xl bg-white p-5 ring-1 ring-stone-200 hover:ring-violet-300">
             <p className="font-display text-title font-bold text-slate-900">Find markets</p>
@@ -77,7 +80,7 @@ export default function Places() {
             </ul>
           </section>
         )}
-        {top.error && <p className="mt-8 rounded-2xl bg-amber-50 p-4 text-small text-amber-900 ring-1 ring-amber-200">{top.error.message} {top.error.hint}</p>}
+
       </main>
     </div>
   );

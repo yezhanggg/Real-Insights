@@ -2,7 +2,8 @@
 // it left out (no figure, or a share resting on too few cases), so nothing is silently dropped or read as zero.
 import { useEffect, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
-import { api } from '../../lib/api';
+import { api, ApiError, isNoRelease, useData } from '../../lib/api';
+import { DataProblem, DataSoon } from './DataSoon';
 import { linkClick, navigate, placeHref } from '../../lib/router';
 import { screenable } from '../../core/catalog';
 import { stateAbbrs, stateName } from '../../core/tokens';
@@ -59,7 +60,9 @@ export default function Screen() {
   const [rank, setRank] = useState('median_household_income');
   const [order, setOrder] = useState<'desc' | 'asc'>('desc');
   const [res, setRes] = useState<ScreenResult | null>(null);
-  const [err, setErr] = useState('');
+  const [err, setErr] = useState<ApiError | null>(null);
+  const status = useData('status', api.status);
+  const soon = !!status.data && !status.data.release;
   const [busy, setBusy] = useState(false);
   const fields = screenable(level);
   useEffect(() => {
@@ -68,7 +71,7 @@ export default function Screen() {
 
   const run = async (p?: (typeof PRESETS)[number]) => {
     setBusy(true);
-    setErr('');
+    setErr(null);
     const q = p ?? { level, state, filters, rank, order };
     const c: ScreenCriteria = {
       level: q.level,
@@ -81,7 +84,7 @@ export default function Screen() {
       setRes(await api.screen(c));
     } catch (e) {
       setRes(null);
-      setErr(e instanceof Error ? e.message : String(e));
+      setErr(e instanceof ApiError ? e : new ApiError('error', 'The screen didn’t run. Try again in a moment.'));
     } finally {
       setBusy(false);
     }
@@ -113,6 +116,7 @@ export default function Screen() {
             </button>
           ))}
         </div>
+        {soon && <DataSoon variant="inline" className="mt-6" lead="Find markets ranks every county, city and ZIP code against your criteria. It runs as soon as the data is live; set up a screen below in the meantime." />}
         <form
           className="mt-6 space-y-3 rounded-2xl bg-white p-5 ring-1 ring-stone-200"
           onSubmit={(e) => {
@@ -175,7 +179,11 @@ export default function Screen() {
           </div>
           <p className="text-caption text-slate-500">Shares are in percent (type 20 for 20%); dollars without the sign.</p>
         </form>
-        {err && <p className="mt-6 rounded-2xl bg-amber-50 p-4 text-small text-amber-900 ring-1 ring-amber-200">{err}</p>}
+        {err && !(soon && isNoRelease(err)) && (
+          <div className="mt-6">
+            <DataProblem variant="inline" error={err} retry={() => run()} title={isNoRelease(err) ? undefined : 'The screen didn’t run'} />
+          </div>
+        )}
         {res && (
           <section className="mt-6">
             <p className="rounded-2xl bg-violet-50/70 p-4 text-body text-violet-950 ring-1 ring-violet-100">{res.criteria.text}</p>

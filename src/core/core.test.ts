@@ -153,7 +153,7 @@ describe('story', () => {
     const s = await buildStory(data(), 'pa/philadelphia');
     expect(s.cards[0].id).toBe('cover');
     expect(s.cards[s.cards.length - 1].id).toBe('close');
-    expect(s.cards.map((c) => c.id)).toEqual(expect.arrayContaining(['population', 'rent', 'burden', 'income', 'value', 'tenure', 'building', 'edge', 'age']));
+    expect(s.cards.map((c) => c.id)).toEqual(expect.arrayContaining(['population', 'rent', 'burden', 'income', 'value', 'tenure', 'building', 'edge', 'age', 'households']));
     for (const c of s.cards) expect({ card: c.id, untraced: untraced(cardText(c), c.cites) }).toEqual({ card: c.id, untraced: [] });
     expect(s.cards.find((c) => c.id === 'jobs')?.headline).toBe('762,502 jobs are located here.');
     const rent = s.cards.find((c) => c.id === 'rent')!;
@@ -165,7 +165,23 @@ describe('story', () => {
   });
   it('keeps a kind to its own cards', async () => {
     const s = await buildStory(data(), 'pa/philadelphia', 'people');
-    expect(s.cards.map((c) => c.id)).toEqual(['cover', 'population', 'age', 'tenure', 'income', 'close']);
+    expect(s.cards.map((c) => c.id)).toEqual(['cover', 'population', 'age', 'households', 'tenure', 'income', 'close']);
+  });
+  it('tells who shares a home, against the state, and skips the card without the figures', async () => {
+    const s = await buildStory(data(), 'pa/philadelphia', 'people');
+    const h = s.cards.find((c) => c.id === 'households')!;
+    expect(h.headline).toBe('38.4% of households are one person living alone.');
+    expect(h.context).toBe('Across Pennsylvania: 29.9%. 24.1% have children under 18. 28.3% are married couples.');
+    expect(h.chart?.points.map((p) => [p.label, p.display, !!p.highlight])).toEqual([
+      ['Living alone', '38.4%', true],
+      ['Married couples', '28.3%', false],
+      ['With children under 18', '24.1%', false],
+      ['Single parents with children', '8.9%', false],
+    ]);
+    expect(untraced(cardText(h), h.cites)).toEqual([]);
+    expect(h.sources).toBe('Census ACS 5-year, 2020-2024.');
+    const pgh = await buildStory(data(), 'pa/pittsburgh', 'people');
+    expect(pgh.cards.map((c) => c.id)).not.toContain('households');
   });
 });
 
@@ -238,6 +254,37 @@ describe('new fields', () => {
     expect(liveFields().some((f) => f.model)).toBe(false);
     // The plain ratios and growth rates are not modelled: they show.
     expect(screenable('county').map((f) => f.id)).toEqual(expect.arrayContaining(['rent_to_income', 'home_value_to_income', 'jobs_growth_yearly', 'gdp_growth_yearly']));
+  });
+});
+
+describe('demographics', () => {
+  // Race, national origin, familial status and disability are protected under the Fair Housing Act: shown on a
+  // datasheet, never a filter or a ranking (screen_places, rank_within).
+  const PROTECTED = ['pct_hispanic', 'pct_white_nh', 'pct_black_nh', 'pct_asian_nh', 'pct_other_race_nh', 'pct_foreign_born', 'pct_other_language', 'pct_limited_english_hh', 'pct_with_children', 'pct_single_parent', 'pct_married_couple', 'pct_family_households', 'pct_disability', 'pct_veterans'];
+  it('loads every demographic at every level, with ACS provenance', () => {
+    for (const id of [...PROTECTED, 'pct_under_5', 'pct_18_34', 'pct_35_64', 'pct_75_plus', 'pct_living_alone', 'pct_65_living_alone', 'pct_moved_past_year', 'pct_moved_from_other_state', 'pct_less_than_hs', 'pct_hs_only', 'pct_some_college', 'pct_bachelors_only', 'pct_graduate_degree', 'pct_uninsured', 'pct_broadband', 'pct_no_computer', 'median_earnings', 'median_renter_income', 'median_owner_income', 'pct_income_under_25k', 'pct_income_25_50k', 'pct_income_50_100k', 'pct_income_100_150k', 'pct_income_150k_plus', 'pct_0_1_bedroom', 'pct_2_bedroom', 'pct_3_bedroom', 'pct_4plus_bedroom', 'median_year_moved_in', 'median_year_moved_in_renter', 'pct_value_under_200k', 'pct_value_200_300k', 'pct_value_300_500k', 'pct_value_500k_1m', 'pct_value_1m_plus', 'pct_rent_under_1000', 'pct_rent_1000_1500', 'pct_rent_1500_2000', 'pct_rent_2000_plus']) {
+      const f = catalog.fields.find((x) => x.id === id);
+      expect(f, id).toBeDefined();
+      expect(f!.source).toBe('acs5');
+      expect(f!.levels).toEqual(['us', 'region', 'state', 'county', 'town', 'zip', 'tract']);
+    }
+  });
+  it('never screens or ranks by race, origin, family status or disability', async () => {
+    for (const lv of ['town', 'county', 'zip', 'tract'] as const) expect(screenable(lv).map((f) => f.id).filter((id) => PROTECTED.includes(id))).toEqual([]);
+    for (const f of catalog.fields.filter((x) => x.section === 'origin')) expect(f.screen, f.id).toBeFalsy();
+    await expect(screenPlaces(data(), { filters: [{ field: 'pct_hispanic', min: 10 }] })).rejects.toMatchObject({ code: 'bad_input' });
+    await expect(rankWithin(data(), 'pa/philadelphia', { level: 'tract', field: 'pct_black_nh' })).rejects.toThrow(/can't rank/);
+    // The datasheet still shows them, with source and margin.
+    const v = valuesOf(await getPlace(data(), 'pa/philadelphia'));
+    expect(v.get('pct_hispanic')).toMatchObject({ display: '16.1%', moeDisplay: '±0.1 pts', source: 'acs5', vintage: '2020-2024' });
+  });
+  it('groups them in their own datasheet sections', async () => {
+    const sheet = await getPlace(data(), 'pa/philadelphia');
+    expect(sheet.sections.map((s) => s.id).slice(0, 5)).toEqual(['people', 'origin', 'households', 'education', 'health']);
+    expect(sheet.sections.find((s) => s.id === 'households')!.values.map((x) => x.field)).toEqual(
+      expect.arrayContaining(['pct_living_alone', 'pct_with_children', 'pct_moved_past_year', 'pct_moved_from_other_state']),
+    );
+    expect(sheet.sections.find((s) => s.id === 'education')!.values[0].field).toBe('pct_bachelors_plus');
   });
 });
 

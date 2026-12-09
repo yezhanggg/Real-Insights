@@ -4,7 +4,7 @@
 // spreadsheet editor (GridCraft) right here.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Download, Plus, Table2, Trash2, X } from 'lucide-react';
-import { api } from '../../lib/api';
+import { api, ApiError, isNoRelease, useData } from '../../lib/api';
 import { connectEditor, download, editorUrl, XLSX_TYPE } from '../../lib/craft';
 import { DealError, sketch, STARTING, type DealInput, type DealInputs, type RentRow } from '../../core/deal';
 import { dealXlsx } from '../../core/model';
@@ -40,6 +40,9 @@ const fromShown = (k: Key, s: string) => {
 export default function Deal() {
   const [mode, setMode] = useState<'forward' | 'reverse'>('forward');
   const [place, setPlace] = useState<Datasheet | null>(null);
+  const [placeErr, setPlaceErr] = useState<ApiError | null>(null);
+  const status = useData('status', api.status);
+  const soon = !!status.data && !status.data.release;
   const [vals, setVals] = useState<Partial<Record<Key, DealInput>>>({ units: { value: 24, origin: 'yours' } });
   const [text, setText] = useState<Partial<Record<Key, string>>>({});
   const [roll, setRoll] = useState<RentRow[]>([
@@ -65,12 +68,13 @@ export default function Deal() {
           if (d.place) api.place(d.place).then((p) => setPlace(p)).catch(() => {});
         })
         .catch(() => {});
-    else if (t) api.place(t).then(takePlace).catch(() => {});
+    else if (t) api.place(t).then(takePlace, (e) => setPlaceErr(e instanceof ApiError ? e : null));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function takePlace(d: Datasheet) {
     setPlace(d);
+    setPlaceErr(null);
     const rent = d.sections.flatMap((s) => s.values).find((v) => v.field === 'median_gross_rent');
     if (rent?.value != null)
       setVals((v) => ({ ...v, rent: { value: rent.value!, origin: 'sourced', source: `${rent.sourceName}, ${rent.vintage}: median rent in ${d.place.name}` } }));
@@ -117,7 +121,9 @@ export default function Deal() {
           <section className="space-y-4">
             <div className="rounded-2xl bg-white p-4 ring-1 ring-stone-200">
               <p className="text-small font-semibold text-slate-900">Place {place && <span className="font-normal text-slate-500">· {place.place.name}, {place.place.qualifier}</span>}</p>
-              <PlaceSearch className="mt-2" placeholder="Pick a city, ZIP or tract for its rents…" onPick={(h) => api.place(h.token).then(takePlace)} />
+              <PlaceSearch className="mt-2" placeholder="Pick a city, ZIP or tract for its rents…" onPick={(h) => api.place(h.token).then(takePlace, (e) => setPlaceErr(e instanceof ApiError ? e : null))} />
+              {(soon || isNoRelease(placeErr)) && <p className="mt-2 rounded-lg bg-violet-50/70 px-2.5 py-2 text-caption text-violet-950 ring-1 ring-violet-100">Local rents load here once the place data is live; it is on its way. Type your own rent below for now: the sketch works the same.</p>}
+              {placeErr && !isNoRelease(placeErr) && <p className="mt-2 text-caption text-slate-500">That place’s rents didn’t load. Pick it again, or type your own rent below.</p>}
               {permitCost?.value != null && mode === 'forward' && (
                 <p className="mt-2 text-caption text-slate-500">
                   Declared construction value on permits here: <b>{permitCost.display}</b> a home ({permitCost.sourceName}, {permitCost.vintage}). A floor, not an all-in cost.
@@ -131,7 +137,7 @@ export default function Deal() {
                   <label key={f.key} className="grid grid-cols-[1fr_120px] items-center gap-3 py-1.5">
                     <span className="text-small text-slate-700">
                       {f.label}
-                      {cur && <span className={cx('ml-2 rounded-full px-1.5 py-0.5 text-[11px] ring-1', ORIGIN_STYLE[cur.origin])}>{ORIGIN_TEXT[cur.origin]}</span>}
+                      {cur && <span className={cx('ml-2 inline-block whitespace-nowrap rounded-full px-1.5 py-0.5 text-[11px] leading-none ring-1', ORIGIN_STYLE[cur.origin])}>{ORIGIN_TEXT[cur.origin]}</span>}
                       {cur?.source && <span className="block text-[11px] text-slate-500">{cur.source}</span>}
                     </span>
                     <input

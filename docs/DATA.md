@@ -42,7 +42,7 @@ So a reader, the map's assistant and a connected AI model all get the same numbe
 |---|---|
 | `sources.yaml` | Each source: name, publisher, link, license, cadence, when the next release usually lands |
 | `fields.yaml` | Each value (see below) |
-| `../methods/*.md` | Methods for modelled estimates (none yet) |
+| `../methods/*.md` | Methods for modelled estimates (the county growth score; institutional buyers and owners), each unpublished until approved |
 | `../data-release.yaml` | Which release the site reads, written by `pipeline/publish_release.py` |
 
 `scripts/build-content.mjs` checks them and compiles them into `src/generated/catalog.json`.
@@ -53,7 +53,7 @@ So a reader, the map's assistant and a connected AI model all get the same numbe
 - `kind`: `level` or `rate`
 - `source`: one id, or one per level, e.g. population is PEP for towns and ACS for tracts
 - `levels`
-- `series`: `acs_windows`, `pep` or `bps`
+- `series`: `acs_windows`, `pep`, `bps` or `sales_years` (calendar years by sale date, then the past 12 months)
 - `screen`: usable in Find markets
 - `money`: can be restated after inflation
 - `base`: the denominator a screen requires, e.g. ≥ 50 permitted homes
@@ -62,6 +62,7 @@ So a reader, the map's assistant and a connected AI model all get the same numbe
   - `est` for a published median
   - `sum` for counts, with a root-sum-square margin
   - `num`/`den`/`den_minus` for shares, with the ACS proportion formula
+  - `complement: true` for an "everyone but" share, 100 − num/den, with the margin of num/den (residents who moved = all but those in the same house; this keeps the margin tighter than adding many small categories)
 
 **To add a value:**
 1. Add it to `fields.yaml`.
@@ -72,7 +73,7 @@ So a reader, the map's assistant and a connected AI model all get the same numbe
 
 | Source | What | Vintage | Levels |
 |---|---|---|---|
-| Census ACS 5-year | People, income, work, housing, rent (with 90% margins) | 2020–2024, plus 2005–09, 2010–14 and 2015–19 for history | all |
+| Census ACS 5-year | People and ages, race and origin, language, household types, moves, education, veterans, disability, health insurance, internet, income (medians by tenure, earnings, income bands), work, housing (bedrooms, value bands, year moved in), rent (rent bands), all with 90% margins | 2020–2024, plus 2005–09, 2010–14 and 2015–19 for history | all |
 | Census Population Estimates | Population, 2020 → 2025 | 2025 | nation, regions, states, counties, towns |
 | Census Building Permits Survey | Permitted homes, 2010 → 2025, with value and units in buildings of 5+ | 2025 | nation, regions, states, counties, towns |
 | Census LEHD LODES | Jobs located here (by workplace), the share paying over $3,333 a month, jobs per resident; 2019 for five-year job growth | 2024 (and 2019) | all |
@@ -81,6 +82,7 @@ So a reader, the map's assistant and a connected AI model all get the same numbe
 | Census Gazetteer and cartographic boundaries | Names, land area, interior points, neighboring tracts | 2024 | — |
 
 **Notes on the sources:**
+- **Demographics** (ACS detailed tables B01001, B03002, B05012, B06009, B07003, B11001, B11005, B11007, B11012, B16007, B19001, B20002, B21001, B25039, B25041, B25063, B25075, B25119, B27010, B28001, B28002, C16002, C18108) are on every datasheet, in Compare and to the agent and MCP. Race, national origin, language, household types, veterans and disability are described but never screened or ranked: race, national origin, familial status and disability are protected under the Fair Housing Act (marital and veteran status in some states), so those fields have no `screen: true`, and a test keeps it so. Dollar bands (income, rent, home value) are in dollars of the survey's last year and are not restated for inflation.
 - **Towns:**
   - Census places: cities, boroughs, villages and CDPs.
   - In the 12 states where townships are governments (CT, ME, MA, MI, MN, NH, NJ, NY, PA, RI, VT, WI), also county subdivisions.
@@ -111,6 +113,12 @@ So a reader, the map's assistant and a connected AI model all get the same numbe
   - `fieldsAt()`, `screenable()` and `liveFields()` leave it out, so no page, ranking, agent answer or MCP tool shows it
 
   A field with `model:` in `fields.yaml` works this way generally.
+- **Ownership and buyers** (section `ownership`, method `content/methods/institutional-buyers.md`, not yet approved) come from county parcel and deed records, so far for Philadelphia (OPA assessments and Real Estate Transfer Tax deeds, `phl_parcels`) and Allegheny County (WPRDC assessments and sale transactions, `allegheny_parcels`), and the towns, ZIPs and tracts in them. `pipeline/realinsights/release/owners.py` builds them; every rule and threshold is in the method.
+  - Values: market sales of 1–4 unit homes (past 12 months, since 2021, yearly from 2018) and the shares bought by companies, by institutional owners (a company group with 10 or more residential parcels in the county; 100 or more for large ones) and by private buyers; sheriff's sales; and the shares of the 1–4 unit homes on the roll owned by companies and institutions, or mailed outside the county or the state.
+  - Every value names its county source and window (in the file's provenance, or per row in `s` where a file holds both counties); rows elsewhere leave the fields out, and a datasheet leaves the section out (`partial: true` on the section). A ZIP partly outside the county says how much of its land is covered; one mostly outside gets none.
+  - Thin data: a share on fewer than 10 sales or homes is `small_base`; one on fewer than 30 sales (50 homes) carries the usual "read with care" note through `base` and stays out of screens and rankings.
+  - Allegheny County leaves owner names out of its open data (County Ordinance 3478-07): owner types are the county's own classes, owners are grouped by mailing address, a sale's buyer is the owner on today's roll where the parcel has not sold again (each share says for what part of its sales), and no owners are named.
+  - `owners/<county fips>` lists the largest institutional owners (Philadelphia: company names from the public roll); `topOwners()` (`src/core/owners.ts`, `/api/data/owners`) reads it.
 - **Jobs** (LODES) are summed from census blocks to every level through LODES's own block crosswalk. LODES lists only blocks with jobs, so a place in a loaded state with none has zero jobs, not a missing figure. A state whose newest file is late falls back up to two years, and its values say which year.
 
 **Next sources:**
@@ -135,6 +143,7 @@ So a reader, the map's assistant and a connected AI model all get the same numbe
 | `search` | name → token for states, counties, towns and ZIPs. Forgives a missing comma before the state ("Pittsburgh PA"), short forms (Saint/St., Mount/Mt., Fort/Ft.), kind words ("Township", "Borough"), a few nicknames (NYC, Philly) and, when nothing else matches, a typo or two |
 | `screen/<town\|county\|zip>` | the screenable fields of every place, for Find markets |
 | `within/<state fips>` | what lies inside what: a county's towns and ZIPs, a town's ZIPs and tracts, a ZIP's tracts (for the "within" rankings) |
+| `owners/<county fips>` | the largest institutional owners in a county with parcel records, with the names they hold their homes under (once `institutional-buyers` is approved) |
 | `tiles/…` | the map's boundary shapes (`pipeline/build_tiles.py`, below) |
 
 **What a table holds:**
@@ -154,6 +163,8 @@ The API expands rows into full value records. `src/core/types.ts` is the referen
 ```bash
 # Once: a Python with geopandas (pipeline/ uses uv; any env with geopandas, pandas, requests, pyyaml works)
 python pipeline/build_release.py --states pa        # a quick test
+python pipeline/build_release.py --states pa --release zz-owners --draft institutional-buyers
+                                                    # a scratch release with a method not yet approved; publish_release.py refuses it
 python pipeline/build_release.py                    # the whole country (~10 minutes; downloads are cached in pipeline/raw/release/)
 python pipeline/build_tiles.py                      # the map's boundary shapes (~10 minutes the first time, needs tippecanoe)
 python pipeline/publish_release.py                  # upload to Supabase Storage, write content/data-release.yaml
@@ -204,6 +215,7 @@ A state's counties and towns, and a county's tracts, are whole table files alrea
   - provenance in compare
   - screen denominators
   - the number check on Visions cards
+  - race, origin, family and disability fields stay out of screens and rankings
 - **The national build reproduces** the Census's own figures:
   - Philadelphia median gross rent, 2020–2024: $1,397 ±$14
   - Center City tract 42101000500: $1,884 ±$145

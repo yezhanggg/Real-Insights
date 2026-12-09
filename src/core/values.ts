@@ -8,6 +8,7 @@ import type {
   FieldDef,
   Level,
   MissingReason,
+  OwnersFile,
   PlaceRef,
   Release,
   Reliability,
@@ -111,7 +112,13 @@ export class Data {
   private load<T>(key: string): Promise<T | null> {
     let p = this.cache.get(key) as Promise<T | null> | undefined;
     if (!p) {
-      p = this.ds.get<T>(key).catch(() => null);
+      // A file that is missing stays missing (null is cached); a failed read (a network error, a 5xx from the host)
+      // is not cached, so a warm server instance tries again on the next request instead of saying "no data" until
+      // it is recycled.
+      p = this.ds.get<T>(key).catch(() => {
+        this.cache.delete(key);
+        return null;
+      });
       this.cache.set(key, p);
       if (this.cache.size > this.max) {
         const first = this.cache.keys().next().value as string;
@@ -134,6 +141,7 @@ export class Data {
   screenIndex = (level: Level) => this.load<ScreenIndex>(`screen/${level}`);
   tilesIndex = () => this.load<TilesIndex>('tiles/index');
   within = (fips: string) => this.load<WithinFile>(`within/${fips}`);
+  owners = (countyFips: string) => this.load<OwnersFile>(`owners/${countyFips}`);
 
   async row(token: string): Promise<{ row: Row; shard: TableShard } | null> {
     const p = parse(token);

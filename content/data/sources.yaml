@@ -72,3 +72,21 @@
   cadence: With each release
   next: With each data release.
   note: Plain arithmetic on the sources above (shares, growth, density, sums). Each value names its inputs. Modelled estimates are published only once their method is written and approved.
+
+- id: phl_parcels
+  name: Philadelphia property and deed records
+  publisher: City of Philadelphia (Office of Property Assessment; Department of Records), via OpenDataPhilly
+  url: https://opendataphilly.org/datasets/real-estate-transfers/
+  license: City of Philadelphia open data terms (opendataphilly.org)
+  cadence: Daily
+  next: Updated continuously; each data release takes the latest records, and deeds appear a few weeks after a sale.
+  note: Owners on the city's assessment roll (OPA properties, with names, mailing address and category) and deeds from the Real Estate Transfer Tax records (grantees, consideration, dates), read through the city's Carto SQL API. Owner and buyer types come from the names, by the rules in the institutional-buyers method.
+
+- id: allegheny_parcels
+  name: Allegheny County property assessments and sales
+  publisher: Allegheny County Office of Property Assessments and Department of Real Estate, via the Western Pennsylvania Regional Data Center
+  url: https://data.wprdc.org/dataset/property-assessments
+  license: Public domain (CC0)
+  cadence: Assessments monthly; sales daily
+  next: Updated continuously; each data release takes the latest records.
+  note: The county's assessment roll (owner class, tax status, use and the mailing address for change notices) and every recorded deed with the assessor's sale validity code, with WPRDC's parcel centroids (March 2025) to place each parcel. Owner names are left out of the county's open data (County Ordinance 3478-07), so owner types are the county's own (a person or a corporation) and owners are grouped by mailing address.

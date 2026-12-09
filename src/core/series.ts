@@ -53,6 +53,7 @@ export async function getSeries(data: Data, token: string, fieldId: string): Pro
   }
   const notes: string[] = [];
   if (f.series === 'acs_windows') notes.push('ACS points are 5-year survey windows, labeled by their years; they do not overlap.');
+  if (f.series === 'sales_years') notes.push('Calendar years by sale date, then the latest 12 months; a year with too few sales whose buyer is known has no share.');
   if (canReal) notes.push(`Dollars as reported, and "after inflation" in ${lastYear} dollars using the CPI-U yearly average.`);
   else if (f.money) notes.push('Dollars as reported, before inflation.');
   if (points.some((p) => p.flag)) notes.push('A flagged year is far above the others; totals that include it are pulled up by it.');

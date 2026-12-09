@@ -84,7 +84,9 @@ export function remoteRelease(): string | null {
 export function tilesBase(): string | null {
   if (localReleaseDir()) return '/data-tiles';
   // TILES_BASE_URL, else `tiles:` in content/data-release.yaml (a release reusing an earlier release's tiles).
-  const own = process.env.TILES_BASE_URL?.trim() || catalog.release?.tiles?.trim();
+  // The yaml's tiles belong to the yaml's release: ignore them when the environment picks another release.
+  const fromYaml = process.env.DATA_BASE_URL || process.env.DATA_RELEASE ? '' : catalog.release?.tiles?.trim();
+  const own = process.env.TILES_BASE_URL?.trim() || fromYaml;
   if (own) return own.replace(/\/+$/, '');
   const remote = remoteRelease();
   return remote ? `${remote}/tiles` : null;

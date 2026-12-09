@@ -198,12 +198,18 @@ node tools/shoot.mjs                     # screenshots of each view, with `vite 
 node tools/pack-artifact.mjs             # dist-artifact/: the .bin files as base64 text, for hosts that serve no binaries
 ```
 
-- **Controls.**
-  - Explode slider and play (Space).
-  - Layer toggles with shares.
-  - Source: model or city. Colour: classes or photo. Pixels as: dots (the default) or cubes.
-  - Views: iso, plan oblique, plan and section.
-  - Noise: dissolve, jitter and screen dither.
+- **Layout.** The drawing fills the page; a Back pill sits top-left and the Pixel REAL mark heads the
+  right column. On phones the drawing is on top and the cards follow.
+- **Controls** (right column, top to bottom).
+  - Site switcher (Mount Washington | Center City), hidden with one site; `?site=<id>` in the URL.
+    Switching dissolves the drawing out and gathers the next site in.
+  - Explode: play (Space) and a slider. Exploded heights compress logarithmically per site
+    (`s·ln(1+h/s)`, tallest column at 90% of the gap), so Center City's towers stay in their layer.
+  - Layers: click to hide or show, double-click or Alt-click to show only one; the class-map toggle
+    (model | city map, labels from meta) sits in the header.
+  - Display: views (iso, plan oblique, plan, section; the camera glides), Classes | Photo, Dots | Cubes.
+  - "How the pixels were made" opens the About sheet, written from `meta.sources`.
+  - The store still has noise (dissolve, jitter, dither) and false colour; the panel no longer shows them.
 - **Hovering** over the disagreement layer shows both classes and whether the pixel is core or edge.
 - **Shader.** `src/scene/shaders.ts` holds the explode, dissolve, jitter and dither.
 - **Store.** `window.axon` exposes the store for scripted checks.
@@ -236,6 +242,10 @@ make hero    # blender/renders/hero.png + blender/export/base.glb, frames.glb
 - Pittsburgh Land Cover 2010, University of Vermont Spatial Analysis Laboratory.
 - Philadelphia Land Cover 2018, City of Philadelphia and the University of Vermont Spatial Analysis
   Laboratory, via OpenDataPhilly and PASDA.
+  OpenDataPhilly lists it under the City of Philadelphia License as "Public Use; Free" (checked
+  2026-12-08, [listing](https://opendataphilly.org/datasets/philadelphia-land-cover-raster/)); the viewer
+  credits the City and UVM SAL in its About sheet. Pittsburgh's 2010 map is used with the author's
+  agreement (2026-12-08) because the 2019 raster does not cover the Mount Washington box.
 - The land cover model: Ye Zhang's MUSA lot model (trained on Chesapeake Bay Program land cover 2022
   with NAIP), checkpoints not included here.
 - Simplex noise after Stefan Gustavson and Ashima Arts (MIT).

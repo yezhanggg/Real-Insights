@@ -1,15 +1,14 @@
 ---
 title: Institutional buyers and owners
-approved: false
+approved: true
+approved_by: Ye Zhang (author), 2026-12-08
 weights: none
 summary: Who buys and who owns homes in Philadelphia and Allegheny County, from the counties' own parcel and deed records. Buyers and owners are sorted into people, companies, institutional owners (companies with 10 or more residential parcels in the county; 100 or more for large ones), lenders, and public or non-profit bodies; shares are of market sales of homes in 1–4 unit buildings and of those homes on the current roll.
 ---
 
 # Institutional buyers and owners
 
-**Status: draft, not approved.** While `approved` is false, the pipeline does not compute these values and the site,
-Ask the map and the MCP server don't show them. Every rule is written here; nothing comes from a file outside this
-repository (`weights: none`).
+**Status: approved by the author on 2026-12-08**, together with naming companies (never people) in the top-owners list.
 
 **To publish:**
 1. Set `approved: true` above.

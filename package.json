@@ -15,7 +15,7 @@
     "typecheck": "tsc --noEmit",
     "new-post": "node scripts/new-post.mjs",
     "editors": "node scripts/fetch-editors.mjs",
-    "pixel-axon": "npm --prefix pixel-axon/web ci && npm --prefix pixel-axon/web run build && rm -rf public/pixel-axon && cp -R pixel-axon/web/dist public/pixel-axon"
+    "pixel-axon": "npm --prefix pixel-axon/web ci && PIXEL_AXON_BASE=/pixel-axon/ npm --prefix pixel-axon/web run build && rm -rf public/pixel-axon && cp -R pixel-axon/web/dist public/pixel-axon && grep -q '/pixel-axon/assets/' public/pixel-axon/index.html"
   },
   "engines": {
     "node": ">=20"

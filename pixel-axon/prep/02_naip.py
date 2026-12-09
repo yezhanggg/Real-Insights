@@ -1,7 +1,7 @@
 """Step 2: NAIP 2022, 4 bands (R, G, B, NIR), from Planetary Computer, onto the grid.
 
-Writes data/grid/naip.tif (uint8 x 4) and notes the flight date in sources.json.
---year 2019 writes naip_2019.tif instead (used by the stand-in for the 2019 city map).
+Writes data/<site>/grid/naip.tif (uint8 x 4) and notes the flight dates in sources.json.
+--year 2019 writes naip_2019.tif instead (used only by the rules stand-in for the city map).
 """
 
 import argparse
@@ -21,7 +21,8 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--year", default=NAIP_YEAR)
 year = ap.parse_args().year
 name = "naip" if year == NAIP_YEAR else f"naip_{year}"
-items = list(cat.search(collections=["naip"], bbox=BBOX_LONLAT, datetime=year).items())
+items = [i for i in cat.search(collections=["naip"], bbox=BBOX_LONLAT, datetime=year).items()
+         if i.properties.get("naip:state", "pa") == "pa"]  # both sites are in Pennsylvania
 items.sort(key=lambda i: i.id)
 for i in items:
     print(i.id, i.properties.get("datetime"), i.properties.get("proj:epsg") or i.properties.get("proj:code"))

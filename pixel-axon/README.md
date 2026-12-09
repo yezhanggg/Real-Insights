@@ -1,82 +1,165 @@
-# Pixel Axon: Mount Washington, Pittsburgh
+# Pixel Axon: Mount Washington, Pittsburgh and Center City, Philadelphia
 
 ![The exploded stack as 1.8 m dots, rendered in Blender at explode 0.8](docs/hero.jpg)
 
-One square kilometre of Pittsburgh drawn as an exploded axonometric. Every 0.6 m aerial-photo
-pixel is lifted to its lidar height, given a land-cover class, and the classes are pulled apart
-into floating layers. The top layer shows the pixels where two land-cover maps disagree.
+One square kilometre of a city drawn as an exploded axonometric. Every 0.6 m aerial-photo pixel is
+lifted to its lidar height, given a land-cover class, and the classes are pulled apart into floating
+layers. The top layer shows the pixels where two land-cover maps disagree: a CNN model run on the 2022
+photo, and the city's own land cover map.
 
-- `prep/` is a Python pipeline that takes NAIP, 3DEP lidar and two class maps and produces voxels.
+- `prep/` is a Python pipeline that takes NAIP, 3DEP lidar and two class maps and produces voxels, one
+  site at a time.
 - `web/` is a Vite + React Three Fiber viewer: one instanced mesh, explode, curl-noise dissolve,
-  layers, sources, colour modes and camera presets.
+  layers, sources, colour modes, camera presets and a switch between the sites.
 - `blender/` builds the same voxels as a Blender scene for a hero still and glTF exports.
 
 Personal project, separate from YZ-MUSA-FINAL.
 
-## What is real and what is a stand-in
+## Sites
 
-| Part | Status |
-|---|---|
-| Site grid | Real: UTM 17N, 0.6 m, 1665 × 1665 px (999 m), centred on (-80.0165, 40.4385) |
-| Photo | Real: NAIP 2022-05-09 (2 quarter-quads), 4-band, from Planetary Computer |
-| Lidar | Real: USGS 3DEP PA_WesternPA_2_2019, 7.9 M points (7.96 pts/m²), read from the public Entwine point cloud |
-| Model slot (`05_model.py`) | **Stand-in.** "Rules 2022" is `prep/rules.py` on NAIP 2022 + lidar. The real mode runs the U-Net ensemble but needs the weights (`ADU_MODELS`) and the YZ-MUSA-FINAL checkout. |
-| City slot (`04_uvm.py`) | **Stand-in.** "Rules 2019" is `prep/rules.py` on NAIP 2019-09-18 + lidar. The real mode reads the UVM 2019 raster (`UVM_PATH`). |
+| id | Place | Box (999 m square, 0.6 m pixels) |
+|---|---|---|
+| `mt-washington` (default) | Mount Washington, Pittsburgh | UTM 17N, centred on (-80.0165, 40.4385): the Point, the rivers, the Fort Pitt Bridge, the Duquesne Incline and the slope up to Grandview Avenue |
+| `center-city` | Center City, Philadelphia | UTM 18N, centred on (-75.1680, 39.9517), 380 m west of City Hall: City Hall, Dilworth and LOVE Park, the Comcast towers, Liberty Place and all of Rittenhouse Square, about 20th to 13th Street and Race to Spruce |
 
-The viewer and the About sheet name the stand-ins as such: the layer labels read "Rules 2022" and
-"Rules 2019", and a notice in the panel says so. With two rule maps three years apart, the
-disagreement layer shows mostly change and seasonal effects (May vs September leaf, shadow and
-mowing), not model error. Run the real steps 4 and 5 on the machine that holds the weights and the
-raster, then re-run 6 and 7. Nothing else changes.
+`config.SITES` holds each site's box, sources, model and landmarks. `SITE=<id>` picks the site for
+every script (the first site when unset).
 
-With the stand-ins, the two maps disagree on 11.1 % of pixels: 6.3 % in core pixels and 4.8 % in the
-1-px edge band. The biggest confusions are hard surface vs open ground and tree vs building.
-Sanity checks: 96.9 % of building pixels stand over 2.5 m, 92.2 % of tree pixels over 2 m, and
-99.96 % of water pixels lie under 0.5 m.
+## What is real
+
+Everything. Photo, heights and both class maps are real data; nothing is a stand-in.
+
+| Part | Mount Washington | Center City |
+|---|---|---|
+| Photo | NAIP 2022-05-09 (2 quarter-quads), 4-band, Planetary Computer | NAIP 2022-05-10 (1 quarter-quad) |
+| Lidar | USGS 3DEP `PA_WesternPA_2_2019`: 7.9 M points (7.96 pts/m²), public Entwine point cloud | USGS 3DEP `USGS_LPC_DE_DelawareValley_HD_2015_LAS_2017`, flown 2015: 11.7 M points (11.7 pts/m²). The only 3DEP survey over Center City in the Entwine catalogue |
+| Model slot (`05_model.py`), "CNN 2022" | The Nov 18 ensemble of the MUSA lot model on NAIP 2022, tree offset 0.25 | The same ensemble, tree offset 0 |
+| City slot (`04_uvm.py`) | "UVM 2010": Pittsburgh Land Cover 2010, UVM Spatial Analysis Lab (2010 NAIP, 2006 lidar) | "UVM 2018": Philadelphia Land Cover 2018, UVM with the City (2017 NAIP, 2018 lidar) |
+
+`prep/rules.py` (a transparent rule classifier on NAIP and lidar height) stays as a fallback for a
+machine without the weights or the rasters (`make data`). The viewer labels it "Rules 2022" / "Rules
+2019" when it is used; the baked data in `web/public/data/` does not use it.
+
+### The model
+
+The model slot holds the best segmentation model found on this Mac, picked on held-out scores:
+
+| Candidate | Where it was scored (held out) | mIoU |
+|---|---|---|
+| **Nov 18 ensemble**: DeepLabV3+ ResNet-34, U-Net EfficientNet-B2 and U-Net ResNet-34 at 512 px (`dlv3lov_c4_s1`, `effb2lov_c4_s1`, `r34c512lov_c4_s1`), mean softmax of 8 flips and turns each, "other" split into water and hard surface by `r34_c5_s0` | Chesapeake test, 27 boxes, 4 classes | 0.709 |
+| | Pittsburgh city test, 9 boxes, 5 classes / 4 classes | **0.734** / 0.716 |
+| | Philadelphia city test, 12 boxes, 4 classes (building, tree, open, hard) | 0.487 |
+| `ft_c5_philadelphia` (r34_c5_s0 fine-tuned on 22 Philadelphia boxes) | Philadelphia city test, same 12 boxes | 0.510 |
+| Assignment 6 U-Net, RGB (course `UNET`, 7 classes regrouped to 5) | Philadelphia city test, same 12 boxes | 0.364 |
+| Assignment 6 U-Net, NIR-R-G | Philadelphia city test, same 12 boxes | 0.190 |
+| Best single checkpoint (`effb2lov_c5_s0`) | Pittsburgh city test, 5 classes | 0.734 (0.711 as 4 classes) |
+
+- **Pittsburgh**: the ensemble. It was chosen on validation boxes only; on the held-out Pittsburgh
+  test it ties the best single checkpoint (0.734) and beats it as 4 classes (0.716 against 0.711), and
+  it is the model the MUSA lot pipeline has used since Nov 18. Its tree offset (0.25) was picked on the
+  Pittsburgh validation boxes.
+- **Philadelphia**: also the ensemble. The Philadelphia fine-tune scores 0.02 higher on the 12
+  rowhouse-heavy test boxes, but it learned from labels of the same 2018 city map it would be compared
+  with, so the disagreement layer would no longer compare two independent maps. In the Center City box
+  it also agrees less with that map (62 % of pixels against 67 %) and calls 4.8 % of the box water.
+  The ensemble's tree offset (0) was picked on the 6 Philadelphia validation boxes. Switching is one
+  line: `"model": UNET_PHILADELPHIA` in `config.py`.
+- **The course U-Nets** (Lab 9 / Assignment 6, small 3-level U-Net trained on Philadelphia tiles of the
+  course NAIP) lose clearly on NAIP 2022, even though their training tiles may overlap these test boxes.
+  The Assignment 5 checkpoint is an object detector, not a segmentation model.
+- Weak spots, from the MUSA diagnosis: in Philadelphia, tree and open score low for every NAIP 2022
+  model (early-May leaf, deep shadow between rowhouses; IoU 0.27 and 0.28 here), while building and
+  hard surface hold up (0.72 and 0.69).
+
+The Philadelphia scores come from the same city test boxes as the MUSA city checks (labels from the
+2018 raster plus building footprints); the fine-tune's recorded score (0.408 with the empty "other"
+class, 0.510 without) is reproduced exactly, so the environment matches the one the scores were made in.
+
+### What the two maps say
+
+| | Mount Washington | Center City |
+|---|---|---|
+| Disagreement, all / core / 1-px edge band | 23.0 % / 18.2 % / 4.8 % | 33.5 % / 28.4 % / 5.1 % |
+| Model shares: water, hard, open, tree, building | 24.1, 31.5, 8.9, 23.3, 12.2 % | 3.1, 34.8, 1.4, 3.2, 57.5 % |
+| City map shares | 25.1, 23.7, 14.9, 27.1, 9.2 % | 0.0, 43.2, 3.3, 6.5, 47.0 % |
+| IoU model vs city: water, hard, open, tree, building | 0.90, 0.59, 0.30, 0.68, 0.52 | –, 0.48, 0.10, 0.28, 0.59 |
+| Biggest confusions (city → model, share of the box) | open → hard 4.3 %, tree → hard 3.4 %, tree → open 2.6 % | hard → building 15.6 %, building → hard 6.8 %, tree → hard 2.4 % |
+| Building pixels over 2.5 m: model / city | 81.8 % / 90.4 % | 78.7 % / 98.3 % |
+
+How to read them:
+
+- **Mount Washington** compares a 2022 model with a 2010 map, so the disagreement mixes twelve years of
+  change, two seasons of leaf and model error. Most of it is in the houses on the hill: yards and lots
+  the 2010 map calls grass or tree that the model calls paving, bare ground or building. The rivers agree
+  (water IoU 0.90).
+- **Center City** is mostly model error. The city map, built with lidar and footprints, lines up with
+  the lidar to the pixel (building IoU 0.74 against lidar heights over 2.5 m, best at zero shift). The
+  model runs buildings together across narrow streets and plazas: two thirds of its hard → building
+  pixels are at street level in the lidar. It also calls deep tower shadows water (3.1 % of the box,
+  94 % of it dark shadow, over half of it on roofs): there is no water in the box, so all of it shows as
+  disagreement. NAIP is not a true orthophoto either, so the towers lean in the photo and do not sit
+  exactly on their lidar footprints.
+- **Lidar dates.** The Center City lidar was flown in 2015. Towers finished later have photo but no
+  height: the Comcast Technology Center (2018) site is a foundation pit almost 20 m deep in the lidar.
 
 ## Run it
 
 ```sh
 python -m venv .venv && .venv/bin/pip install -r requirements.txt   # or: conda env create -f environment.yml
-make data          # 01–07 with both stand-ins; about 10 min, mostly the lidar download (cached in data/raw/ept)
+make model-env     # .venv-model: requirements.txt + torch + segmentation-models-pytorch (Apple MPS, CUDA or CPU)
+make real                     # the default site (Mount Washington), all 7 steps
+SITE=center-city make real    # or: make real SITE=center-city
+make sites                    # every site in turn
 make web && cd web && npx vite preview
 ```
 
-The steps, one by one:
+`make real` needs, besides the public NAIP and lidar:
 
-| Step | Writes | Notes |
+- the model checkpoints, `ADU_MODELS/<run>/best.pt` (default `~/musa-drive/models`; `ADU_DATA_DIR`
+  moves the drive), and the MUSA repo for `pipeline.vision.model` (`MUSA_REPO`, default
+  `~/Documents/YZ-MUSA-FINAL`). Neither is in this repository.
+- the city maps: Pittsburgh's is downloaded from UVM on first use into `data/mt-washington/raw/landcover/`;
+  Philadelphia's is read from the MUSA drive (`raw/landcover/philadelphia/landcover_2018.tif`, from
+  OpenDataPhilly / PASDA) or `CITY_MAP_PATH`.
+
+Without them, `make data` runs the same pipeline with `rules.py` in both class slots.
+
+Each site works in `data/<site>/` (`raw/` downloads and the lidar cache, `grid/` the 0.6 m rasters,
+`out/` the baked files) and bakes to `web/public/data/<site>/`. `web/public/data/sites.json` lists every
+baked site in `config.SITES` order; the first is the viewer's default. All of it is git-ignored.
+`PIXEL_AXON_DATA` moves `data/`.
+
+The steps, one by one (each reads `SITE`):
+
+| Step | Writes (in `data/<site>/`) | Notes |
 |---|---|---|
-| `prep/01_site.py` | `data/grid/site.json` | Prints the box and an OpenStreetMap link to check it |
-| `prep/02_naip.py [--year 2019]` | `naip.tif`, `naip_2019.tif` | STAC search; NAIP's own grid lines up with ours, so there is no resampling shift |
-| `prep/03_lidar.py [--source ept\|pc]` | `dtm.tif hag.tif lidar_class.tif lidar_density.tif` | `ept` (the default) gets points from the public bucket. `pc` reads Planetary Computer's 2 m 3DEP rasters if that host is reachable. |
-| `prep/04_uvm.py [--standin]` | `uvm_class.tif` | Real: UVM's 7 classes are regrouped to 5 with `UVM_TO_MINE`. Unknown codes stop the run. |
-| `prep/05_model.py --tree-offset X \| --standin` | `model_class.tif model_prob.tif` | Real: 3 members × 8-view TTA, with "other" split by `r34_c5_s0`. The tree offset must be given. |
+| `prep/01_site.py` | `grid/site.json` | Prints the box and an OpenStreetMap link to check it |
+| `prep/02_naip.py [--year 2019]` | `naip.tif`, `naip_2019.tif` | STAC search, Pennsylvania items only; NAIP's own grid lines up with ours, so there is no resampling shift. 2019 is only for the rules stand-in |
+| `prep/03_lidar.py [--source ept\|pc]` | `dtm.tif hag.tif lidar_class.tif lidar_density.tif` | `ept` (the default) gets points from the public bucket, cached in `raw/ept/`. Single-pixel spikes more than 20 m above every neighbour (birds) are lowered. `pc` reads Planetary Computer's 2 m 3DEP rasters if that host is reachable. |
+| `prep/04_uvm.py [--standin]` | `uvm_class.tif` | The city map's 7 UVM classes regrouped to 5 with `UVM_TO_MINE`. Unknown codes stop the run. |
+| `prep/05_model.py [--standin]` | `model_class.tif model_prob.tif` | Run with `.venv-model`. The site's model and tree offset come from `config.py`; `--members`, `--splitter` and `--tree-offset` override them. |
 | `prep/06_fuse.py [--show model\|city]` | `class.tif disagree.tif stats.json` | Disagreement is split into core and edge (the 1-px edge band of the city map). Prints a sanity table. |
-| `prep/07_bake.py [--skip-blender]` | `data/out/voxels.bin meta.json terrain.bin naip.jpg voxels_06.npz` | Writes 1.8 m web voxels (a 3×3 block) and copies them to `web/public/data`, plus the full 0.6 m npz for Blender |
-| `prep/preview.py [--zoom R C S]` | `preview.png` | Every grid side by side, to check each step |
-
-Real steps 4 and 5 on the Mac:
-
-```sh
-UVM_PATH=/path/to/landcover_2019_allegheny3rivers.tif python prep/04_uvm.py
-MUSA_REPO=~/YZ-MUSA-FINAL ADU_MODELS=~/musa-drive/models python prep/05_model.py --tree-offset <from the 2026-11-18 run>
-python prep/06_fuse.py && python prep/07_bake.py
-```
-
-`PIXEL_AXON_DATA` moves `data/` elsewhere.
+| `prep/07_bake.py [--skip-blender]` | `out/voxels.bin meta.json terrain.bin naip.jpg voxels_06.npz` | Writes 1.8 m web voxels (a 3×3 block), copies them to `web/public/data/<site>/` and rewrites `sites.json`, plus the full 0.6 m npz for Blender |
+| `prep/preview.py [--zoom R C S]` | `grid/preview.png` | Every grid side by side, to check each step |
 
 ## Decisions
 
-- **Box.** 999 m square, from the Point and the rivers in the north to the Grandview Avenue
-  ridge in the south. It holds the Monongahela and the head of the Ohio, the Fort Pitt Bridge, the
-  Duquesne Incline and the whole slope. The camera looks from the north-east, from the
-  Point towards the hill.
+- **Boxes.** 999 m square each.
+  - Mount Washington: from the Point and the rivers in the north to the Grandview Avenue ridge in
+    the south. It holds the Monongahela and the head of the Ohio, the Fort Pitt Bridge, the Duquesne
+    Incline and the whole slope. The camera looks from the north-east, from the Point towards the hill.
+  - Center City: City Hall sits 380 m east of the centre so the box can hold all of Rittenhouse Square
+    as well; the Comcast Center and One Liberty Place (about 295 m) are the tallest columns.
+- **Heights per site.** Lidar heights are clipped at 60 m in Pittsburgh (building columns capped at
+  40 m: on the slope, retaining walls and cliff edges read as tall "buildings") and at 360 m in
+  Philadelphia, which needs the towers.
 - **Default source.** The model is the default and the city map is the comparison. The "Source"
   switch swaps them, and the disagreement layer is the same either way.
 - **Classes.** Five classes (water, hard surface, open ground, tree, building), plus the base
   plate (00) and disagreement (06).
 - **Lidar to raster.**
-  - The DTM uses ground and water points, linearly interpolated with a light blur.
+  - The DTM uses ground and water points, linearly interpolated with a light blur. The 2015
+    Philadelphia survey classifies only ground, noise and "unclassified", which is enough for this.
   - HAG is DSM minus DTM.
   - Bridge decks (class 17) are kept as decks: lifted to deck height, 1.5 m thick, flagged.
 - **Water.** Water is drawn flat. Each water body gets one level, and the rivers are pooled to one level.
@@ -99,14 +182,17 @@ python prep/06_fuse.py && python prep/07_bake.py
   never under about 1.6 screen pixels, so the stack reads as solid when zoomed out and breaks
   into dots as you zoom in. Cubes (full-height columns) are one click away.
 - **Labels.** Labels are a 2D DOM overlay, not 3D text. Each frame the scene projects the anchor
-  points and moves the labels, so they stay sharp and readable at every zoom.
-- **"How the pixels were made".** Yes, as the About sheet: six steps, the three dates
-  (photo 2022, lidar 2019, city map 2019), and credits.
+  points and moves the labels, so they stay sharp and readable at every zoom. Landmarks are lines in
+  `config.SITES[site]["landmarks"]`, in grid rows and columns or in lon/lat, labelled at their middle
+  point: the Incline and Grandview Avenue; City Hall, Rittenhouse Square, the Comcast Center and One
+  Liberty Place.
+- **"How the pixels were made".** Yes, as the About sheet: six steps, the dates (photo 2022; lidar
+  2019 / 2015; city map 2010 / 2018), and credits, all read from each site's `meta.json`.
 
 ## Web viewer
 
 ```sh
-cd web && npm install && npm run dev     # needs web/public/data from 07_bake.py
+cd web && npm install && npm run dev     # needs web/public/data/sites.json and <site>/ from 07_bake.py
 npm run build                            # static site in web/dist (relative paths, works from any folder)
 node tools/shoot.mjs                     # screenshots of each view, with `vite preview` running
 node tools/pack-artifact.mjs             # dist-artifact/: the .bin files as base64 text, for hosts that serve no binaries
@@ -146,7 +232,12 @@ make hero    # blender/renders/hero.png + blender/export/base.glb, frames.glb
 
 - NAIP imagery, USDA Farm Production and Conservation, via Microsoft Planetary Computer.
 - 3DEP lidar, USGS, via the public Entwine point cloud on AWS.
-- UVM 2019 land cover, University of Vermont Spatial Analysis Lab, when the real city map is used.
+- 3DEP surveys PA_WesternPA_2_2019 (Pittsburgh) and DE_DelawareValley_HD_2015 (Philadelphia).
+- Pittsburgh Land Cover 2010, University of Vermont Spatial Analysis Laboratory.
+- Philadelphia Land Cover 2018, City of Philadelphia and the University of Vermont Spatial Analysis
+  Laboratory, via OpenDataPhilly and PASDA.
+- The land cover model: Ye Zhang's MUSA lot model (trained on Chesapeake Bay Program land cover 2022
+  with NAIP), checkpoints not included here.
 - Simplex noise after Stefan Gustavson and Ashima Arts (MIT).
 - Three.js, React Three Fiber, drei, postprocessing, N8AO.
 - Pipeline, model and drawing: Ye Zhang, 2026.
@@ -154,6 +245,6 @@ make hero    # blender/renders/hero.png + blender/export/base.glb, frames.glb
 ## On the Vision REAL site
 
 The viewer is served at [www.vision-real.co/pixel-axon](https://www.vision-real.co/pixel-axon) and linked from the
-site header. It is a separate app, built ahead of time and committed: after `make data` (which writes
-`web/public/data/`), run `npm run pixel-axon` at the repo root. That builds `web/` with base `/pixel-axon/` into
+site header. It is a separate app, built ahead of time and committed: after `make sites` (which writes
+`web/public/data/sites.json` and one folder per site), run `npm run pixel-axon` at the repo root. That builds `web/` with base `/pixel-axon/` into
 `public/pixel-axon/`; commit that folder. `vercel.json` keeps the main site's catch-all route away from `/pixel-axon`.

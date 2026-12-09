@@ -1,8 +1,9 @@
 """Step 7: bake the voxel table.
 
-  web      1.8 m voxels (3 x 3 blocks): data/out/voxels.bin + meta.json + terrain.bin + naip.jpg,
-           copied to web/public/data/
-  blender  0.6 m voxels (native): data/out/voxels_06.npz
+  web      1.8 m voxels (3 x 3 blocks): data/<site>/out/voxels.bin + meta.json + terrain.bin + naip.jpg,
+           copied to web/public/data/<site>/, and web/public/data/sites.json (every baked site, in
+           config.SITES order: the first is the viewer's default)
+  blender  0.6 m voxels (native): data/<site>/out/voxels_06.npz
 
 Downsampling: mode of the class, mean of the colours, max of HAG, mean of the DTM.
 Water gets one flat level per water body. Bridge decks float at deck height instead of
@@ -37,9 +38,9 @@ import opensimplex
 from PIL import Image
 from scipy import ndimage
 
-from common import BBOX_LONLAT, GRID, MAXY, MINX, OUT, has_grid, read_grid
+from common import BBOX_LONLAT, GRID, MAXY, MINX, OUT, has_grid, landmark_rc, read_grid
 from config import (BUILDING_HAG_CAP, CLASSES, CRS, DISAGREE, FLAT_HEIGHT, GAP, JITTER, LABELS, LANDMARKS, N_PIX,
-                    N_SHADES, NODATA, PALETTE, RES, ROOT, TERRAIN_EXPLODED, WEB_BLOCK)
+                    N_SHADES, NODATA, PALETTE, RES, SITE, SITES, TERRAIN_EXPLODED, WEB_BLOCK, WEB_DATA, S)
 
 W_, H_, O_, T_, B_ = range(5)
 BRIDGE = 17
@@ -189,6 +190,7 @@ def write_web(v: dict[str, np.ndarray], gmin: float, extra: dict, b: int) -> dic
                        "count": int(len(idx)), "palette": PALETTE[c]})
     meta = {
         "format": "pixel-axon voxels v1",
+        "site": {"id": SITE, "name": S["name"], "city": S["city"]},
         "count": int(len(order)),
         "grid": {"cols": N_PIX // b, "rows": N_PIX // b, "voxel_m": b * RES, "pixel_m": RES, "block": b,
                  "origin_xy": [MINX, MAXY], "crs": CRS, "bbox_lonlat": BBOX_LONLAT,
@@ -235,7 +237,8 @@ def main() -> None:
     sources = json.loads((GRID / "sources.json").read_text())
     stats = json.loads((GRID / "stats.json").read_text())
     lm = {}
-    for name, pts in LANDMARKS.items():  # (row, col) at 0.6 m -> metres, with ground height along the line
+    for name, (kind, raw_pts) in LANDMARKS.items():  # (row, col) at 0.6 m -> metres, with ground height along the line
+        pts = landmark_rc(kind, raw_pts)
         line = []
         for (r0, c0), (r1, c1) in zip(pts[:-1], pts[1:]):
             steps = max(2, int(np.hypot(r1 - r0, c1 - c0) / 5))
@@ -271,11 +274,19 @@ def main() -> None:
           f"{(flags & 8).astype(bool).sum():,} bridge deck voxels; voxels.bin {(OUT / 'voxels.bin').stat().st_size / 1e6:.1f} MB")
     print("layers:", {l["key"]: l["count"] for l in meta["layers"]}, "water levels (m above box min):",
           extra["water_levels_m"])
-    web = ROOT / "web" / "public" / "data"
+    web = WEB_DATA / SITE
     web.mkdir(parents=True, exist_ok=True)
-    for f in ("voxels.bin", "meta.json", "terrain.bin", "naip.jpg"):
+    files = ("voxels.bin", "meta.json", "terrain.bin", "naip.jpg")
+    for f in files:
         shutil.copy(OUT / f, web / f)
-    print("copied to", web)
+        old = WEB_DATA / f  # the single-site layout before sites.json
+        if old.exists():
+            old.unlink()
+            print("removed the old single-site file", old)
+    sites = [{"id": k, "name": v["name"], "city": v["city"]} for k, v in SITES.items()
+             if (WEB_DATA / k / "meta.json").exists()]
+    (WEB_DATA / "sites.json").write_text(json.dumps(sites, indent=1) + "\n")
+    print("copied to", web, "| sites.json:", [s["id"] for s in sites])
 
     if a.skip_blender:
         return

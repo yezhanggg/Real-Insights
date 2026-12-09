@@ -1,0 +1,4 @@
+-r requirements.txt
+# Only prep/05_model.py (the real land cover model). Apple MPS, CUDA or CPU.
+torch>=2.2
+segmentation-models-pytorch>=0.4

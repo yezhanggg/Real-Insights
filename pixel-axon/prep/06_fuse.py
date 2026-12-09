@@ -5,8 +5,8 @@ the 2022 photo). Disagreement = both sources have data and their classes differ.
 by the 1-pixel edge band of the city map: edge disagreements are mostly alignment, core ones
 are real differences (change between dates, or one source being wrong).
 
-Writes data/grid/class.tif, disagree.tif (0 agree, 1 core, 2 edge, 255 no city data),
-and data/grid/stats.json.
+Writes data/<site>/grid/class.tif, disagree.tif (0 agree, 1 core, 2 edge, 255 no city data),
+and data/<site>/grid/stats.json.
 """
 
 import argparse
@@ -100,7 +100,8 @@ for k, v, want in [
     ("disagreement, edge band", dshare["edge"], "much of it"),
 ]:
     print(f"{k:34s} {v:6.1%}  {want}")
-print("class shares:", stats["class_share"], "(the slope should be mostly tree)")
+print("class shares:", stats["class_share"])
+print("class shares, city map:", stats["class_share_city"])
 print("top confusions (city -> model):", [f"{p[0]}->{p[1]} {p[2]:,}" for p in pairs[:4]])
 for slot in ("model", "city"):
     if sources.get(slot, {}).get("kind") == "standin":

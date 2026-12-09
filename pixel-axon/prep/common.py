@@ -1,6 +1,7 @@
 """The target grid and helpers every prep script shares.
 
-Pixel [r, c] means the same 0.6 m patch of ground in every file under data/grid/.
+The site comes from SITE (config.py). Pixel [r, c] means the same 0.6 m patch of ground in
+every file under data/<site>/grid/.
 Rows run south (row 0 is the north edge), columns run east.
 """
 
@@ -18,10 +19,11 @@ from rasterio.transform import from_origin
 from rasterio.vrt import WarpedVRT
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from config import CENTER_LONLAT, CRS, GRID, N_PIX, OUT, RAW, RES  # noqa: E402
+from config import CENTER_LONLAT, CRS, GRID, N_PIX, OUT, RAW, RES, SITE  # noqa: E402
 
 for d in (RAW, GRID, OUT):
     d.mkdir(parents=True, exist_ok=True)
+print(f"[site {SITE}]", flush=True)
 
 _fwd = Transformer.from_crs("EPSG:4326", CRS, always_xy=True)
 _inv = Transformer.from_crs(CRS, "EPSG:4326", always_xy=True)
@@ -36,6 +38,11 @@ BOUNDS = (MINX, MAXY - N_PIX * RES, MINX + N_PIX * RES, MAXY)  # minx, miny, max
 _lon0, _lat0 = _inv.transform(BOUNDS[0], BOUNDS[1])
 _lon1, _lat1 = _inv.transform(BOUNDS[2], BOUNDS[3])
 BBOX_LONLAT = (_lon0, _lat0, _lon1, _lat1)
+
+
+def landmark_rc(kind: str, pts: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """A landmark line from config.LANDMARKS -> (row, col) points on the 0.6 m grid."""
+    return [lonlat_to_rc(*p) for p in pts] if kind == "lonlat" else [tuple(map(float, p)) for p in pts]
 
 
 def lonlat_to_rc(lon: float, lat: float) -> tuple[float, float]:
@@ -55,7 +62,7 @@ def read_to_grid(href, resampling: Resampling, bands=None, dtype: str = "float32
 
 
 def write_grid(name: str, arr: np.ndarray, nodata=None, **tags) -> Path:
-    """Save (N, N) or (B, N, N) as data/grid/<name>.tif on the target grid."""
+    """Save (N, N) or (B, N, N) as data/<site>/grid/<name>.tif on the target grid."""
     a = arr if arr.ndim == 3 else arr[None]
     path = GRID / f"{name}.tif"
     with rasterio.open(
@@ -69,7 +76,7 @@ def write_grid(name: str, arr: np.ndarray, nodata=None, **tags) -> Path:
 
 
 def read_grid(name: str) -> np.ndarray:
-    """data/grid/<name>.tif -> (N, N) for one band, (B, N, N) otherwise."""
+    """data/<site>/grid/<name>.tif -> (N, N) for one band, (B, N, N) otherwise."""
     with rasterio.open(GRID / f"{name}.tif") as src:
         a = src.read()
     return a[0] if a.shape[0] == 1 else a

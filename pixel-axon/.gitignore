@@ -12,3 +12,4 @@ web/public/data/
 *.blend
 *.blend1
 web/dist-artifact/
+.venv-model/

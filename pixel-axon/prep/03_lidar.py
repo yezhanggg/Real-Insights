@@ -1,14 +1,14 @@
 """Step 3: lidar terrain (DTM), height above ground (HAG) and lidar classes, on the grid.
 
-Two sources for the same 3DEP survey (PA_WesternPA_2_2019):
+Two sources for the site's 3DEP survey (config.SITES[site]["lidar_project"]):
 
   --source ept  (default) the USGS Entwine point cloud on the public AWS bucket. Only the octree
-                nodes that touch the box are downloaded (cached in data/raw/ept/). DTM, HAG and
+                nodes that touch the box are downloaded (cached in data/<site>/raw/ept/). DTM, HAG and
                 classes are made from the points at the native 0.6 m grid.
   --source pc   the 2 m rasters on Planetary Computer (3dep-lidar-dtm, -hag, -classification),
                 as in PROCESS.md 3.2. Needs usgslidareuwest.blob.core.windows.net.
 
-Writes data/grid/dtm.tif (float32, m), hag.tif (float32, m, clipped 0..60),
+Writes data/<site>/grid/dtm.tif (float32, m), hag.tif (float32, m, clipped to the site's hag_max),
 lidar_class.tif (uint8, ASPRS class of the highest point in the pixel; 0 = no point),
 lidar_density.tif (uint8, points per pixel, capped at 255).
 """
@@ -29,7 +29,7 @@ from scipy import ndimage
 from scipy.interpolate import LinearNDInterpolator, NearestNDInterpolator
 
 from common import BOUNDS, GRID, MAXY, MINX, N_PIX, RAW, update_json, write_grid
-from config import CRS, HAG_CLIP, LIDAR_EPT, LIDAR_PROJECT, RES
+from config import CRS, HAG_CLIP, LIDAR_EPT, LIDAR_PROJECT, RES, S
 
 # ASPRS classes used below
 GROUND, LOW_VEG, MED_VEG, HIGH_VEG, BUILDING, LOW_NOISE, WATER, BRIDGE, HIGH_NOISE = 2, 3, 4, 5, 6, 7, 9, 17, 18
@@ -162,6 +162,13 @@ def rasterize(pts: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
         nbc = ndimage.maximum_filter(tcls, 3)
         tcls = np.where(empty & (tcls == 0), nbc, tcls)
     hag = np.nan_to_num(hag, nan=0.0)
+    # single-pixel spikes (birds, stray returns left as class 1): more than 20 m above every neighbour
+    ring = np.ones((3, 3), bool)
+    ring[1, 1] = False
+    nb = ndimage.maximum_filter(hag, footprint=ring)
+    spike = hag > nb + 20.0
+    hag = np.where(spike, nb, hag)
+    print(f"lidar: {int(spike.sum())} single-pixel spikes lowered to their neighbours")
     s = slice(PAD, PAD + N_PIX)
     return {
         "dtm": dtm[s, s].astype("float32"),
@@ -222,7 +229,7 @@ def main() -> None:
         note = {"source": f"USGS 3DEP {LIDAR_PROJECT}, Planetary Computer 2 m rasters"}
     for name, arr in out.items():
         write_grid(name, arr)
-    note.update(project=LIDAR_PROJECT, year=int(LIDAR_PROJECT[-4:]), licence="Public domain (USGS)")
+    note.update(project=LIDAR_PROJECT, year=S["lidar_year"], licence="Public domain (USGS)")
     update_json(GRID / "sources.json", lidar=note)
     d, h = out["dtm"], out["hag"]
     print(f"DTM {d.min():.1f}..{d.max():.1f} m (relief {d.max() - d.min():.0f} m); HAG p99 {np.percentile(h, 99):.1f} m")

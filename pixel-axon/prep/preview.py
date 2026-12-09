@@ -1,6 +1,6 @@
 """Quick matplotlib checks of every grid that exists, side by side.
 
-    python prep/preview.py              # all panels -> data/grid/preview.png
+    SITE=center-city python prep/preview.py     # all panels -> data/<site>/grid/preview.png
     python prep/preview.py --zoom 700 400 300   # a 300 px window at row 700, col 400
 
 Look for: the same roofs in the photo, HAG and class panels (alignment), a north-up map
@@ -10,6 +10,7 @@ Look for: the same roofs in the photo, HAG and class panels (alignment), a north
 from __future__ import annotations
 
 import argparse
+import json
 
 import matplotlib
 
@@ -49,7 +50,10 @@ def panels() -> list[tuple[str, np.ndarray, dict]]:
         lc = read_grid("lidar_class").astype(float)
         out.append(("Lidar class of top point (1 unclass, 2 ground, 9 water, 17 bridge)", lc,
                     {"cmap": "tab20", "vmin": 0, "vmax": 20, "interpolation": "nearest"}))
-    for name, title in [("model_class", "Model class"), ("uvm_class", "City map class"), ("class", "Final class")]:
+    src = json.loads((GRID / "sources.json").read_text()) if (GRID / "sources.json").exists() else {}
+    for name, title in [("model_class", f"Model class: {src.get('model', {}).get('label', '?')}"),
+                        ("uvm_class", f"City map class: {src.get('city', {}).get('label', '?')}"),
+                        ("class", "Final class (shown)")]:
         if has_grid(name):
             a = read_grid(name).astype(float)
             a[a == NODATA] = np.nan

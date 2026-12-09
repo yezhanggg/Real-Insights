@@ -1,11 +1,11 @@
-"""Build the Pixel Axon scene in Blender from data/out/voxels_06.npz, render the hero still,
+"""Build the Pixel Axon scene in Blender from data/<site>/out/voxels_06.npz, render the hero still,
 export the glTF parts.
 
     blender -b -P blender/build_scene.py -- --render blender/renders/hero.png
     python blender/build_scene.py --render ...        (with the bpy module, Blender 4.2+)
 
 Options (after --):
-    --npz PATH            default data/out/voxels_06.npz (0.6 m voxels, from prep/07_bake.py)
+    --npz PATH            default data/$SITE/out/voxels_06.npz (0.6 m voxels, from prep/07_bake.py)
     --explode 0.8         the geometry nodes' Explode input (keyframe it for an explode film)
     --res 3840 2560       render size
     --samples 128         Cycles samples (denoised)
@@ -40,7 +40,8 @@ CLASS_LABELS = ["Water", "Hard surface", "Open ground", "Trees", "Buildings"]
 def args() -> argparse.Namespace:
     argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else sys.argv[1:]
     ap = argparse.ArgumentParser()
-    ap.add_argument("--npz", default=str(ROOT / "data/out/voxels_06.npz"))
+    site = os.environ.get("SITE") or "mt-washington"  # the bake writes data/<site>/out/
+    ap.add_argument("--npz", default=str(ROOT / "data" / site / "out/voxels_06.npz"))
     ap.add_argument("--explode", type=float, default=0.8)
     ap.add_argument("--res", type=int, nargs=2, default=[3840, 2560])
     ap.add_argument("--samples", type=int, default=128)
@@ -377,7 +378,7 @@ def main() -> None:
     sc.render.image_settings.file_format = "PNG"
 
     if a.export:
-        export_gltf(Path(a.export), d, size)
+        export_gltf(Path(a.export), d, size, Path(a.npz).parent)
     if a.save:
         bpy.ops.wm.save_as_mainfile(filepath=str(Path(a.save).resolve()))
     if a.render:
@@ -387,12 +388,12 @@ def main() -> None:
         print("rendered", a.render)
 
 
-def export_gltf(out: Path, d, size: float) -> None:
+def export_gltf(out: Path, d, size: float, src: Path) -> None:
     """base.glb: terrain decimated to about 50k faces with the NAIP photo; frames.glb: the
     drawing lines (frames at explode 0, leaders, landmarks) and the river surface. Y-up for three.js."""
     out.mkdir(parents=True, exist_ok=True)
-    terrain_bin = ROOT / "data/out/terrain.bin"
-    meta = json.loads((ROOT / "data/out/meta.json").read_text())
+    terrain_bin = src / "terrain.bin"
+    meta = json.loads((src / "meta.json").read_text())
     tc, tr, cell = meta["terrain"]["cols"], meta["terrain"]["rows"], meta["terrain"]["cell_m"]
     t = np.frombuffer(terrain_bin.read_bytes(), "<u2").reshape(tr, tc) / 100.0
     step = max(1, round(tc / 158))  # about 158 x 158 vertices = 50k faces
@@ -413,7 +414,7 @@ def export_gltf(out: Path, d, size: float) -> None:
     mat = bpy.data.materials.new("naip")
     mat.use_nodes = True
     tex = mat.node_tree.nodes.new("ShaderNodeTexImage")
-    tex.image = bpy.data.images.load(str(ROOT / "data/out/naip.jpg"))
+    tex.image = bpy.data.images.load(str(src / "naip.jpg"))
     mat.node_tree.links.new(tex.outputs["Color"], mat.node_tree.nodes["Principled BSDF"].inputs["Base Color"])
     me.materials.append(mat)
 

@@ -90,6 +90,10 @@ def download(url: str, dest: Path, *, refresh: bool = False, tries: int = 4) -> 
                 if r.status_code == 404:
                     raise FileNotFoundError(url)
                 r.raise_for_status()
+                # www2.census.gov answers a file that doesn't exist (yet) with a 200 "Request Rejected" HTML page, not
+                # a 404; caching that page would pass for next year's population or permit file. No download here is HTML.
+                if "text/html" in r.headers.get("content-type", ""):
+                    raise FileNotFoundError(url)
                 tmp = dest.with_suffix(dest.suffix + ".part")
                 with open(tmp, "wb") as f:
                     for chunk in r.iter_content(1 << 20):

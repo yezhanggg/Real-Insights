@@ -8,13 +8,20 @@
 # make preview      data/<site>/grid/preview.png, every grid side by side
 # make web          build the viewer into web/dist
 # make hero         render the Blender still to blender/renders/hero.png and export the glTFs
+# make model3d      the open-data 3D model of the box (Center City): fetch, lidar, layers, glTF packing,
+#                   into web/public/data/<site>/model/ (see README, "3D model")
+# make model3d-render  Blender renders of the 3D model (renders/*.jpg) and docs/center-city-model.jpg
 PY ?= .venv/bin/python
 MPY ?= .venv-model/bin/python
 BPY ?= .venv-blender/bin/python
 SITES ?= mt-washington center-city
 export SITE
 
-.PHONY: data real sites grid model-env web dev hero preview
+BLENDER ?= /Applications/Blender.app/Contents/MacOS/Blender
+MODEL_SITE ?= center-city
+MODEL_OUT = web/public/data/$(MODEL_SITE)/model
+
+.PHONY: data real sites grid model-env web dev hero preview model3d model3d-fetch model3d-layers model3d-pack model3d-render model3d-anim
 
 grid:
 	$(PY) prep/01_site.py
@@ -51,3 +58,31 @@ dev:
 
 hero:
 	$(BPY) blender/build_scene.py --npz data/$(or $(SITE),mt-washington)/out/voxels_06.npz --stride 3 --render blender/renders/hero.png --export blender/export   # 1.8 m dots, as in the viewer
+
+# ---------------------------------------------------------------- 3D model (model3d/, blender/city_model.py)
+model3d: model3d-fetch model3d-layers model3d-pack
+
+model3d-fetch:
+	SITE=$(MODEL_SITE) $(PY) model3d/fetch.py
+
+model3d-layers:
+	SITE=$(MODEL_SITE) $(PY) model3d/lidar.py
+	SITE=$(MODEL_SITE) $(PY) model3d/align.py
+	SITE=$(MODEL_SITE) $(PY) model3d/buildings.py
+	SITE=$(MODEL_SITE) $(PY) model3d/ground.py
+	SITE=$(MODEL_SITE) $(PY) model3d/trees.py
+	SITE=$(MODEL_SITE) $(PY) model3d/parcels.py
+	SITE=$(MODEL_SITE) $(PY) model3d/transit.py
+
+model3d-pack:
+	cd model3d && npm install --no-audit --no-fund && node pack.mjs ../data/$(MODEL_SITE)/model3d ../$(MODEL_OUT)
+	SITE=$(MODEL_SITE) $(PY) model3d/manifest.py
+
+model3d-render:
+	for v in assembled exploded section; do \
+	  SITE=$(MODEL_SITE) $(BLENDER) -b -P blender/city_model.py -- --view $$v --render $(MODEL_OUT)/renders/$$v.jpg || exit 1; done
+	SITE=$(MODEL_SITE) $(BLENDER) -b -P blender/city_model.py -- --view cityhall --no-lines --render $(MODEL_OUT)/renders/cityhall.jpg
+	cp $(MODEL_OUT)/renders/exploded.jpg docs/center-city-model.jpg
+
+model3d-anim:
+	SITE=$(MODEL_SITE) $(BLENDER) -b -P blender/city_model.py -- --view exploded --anim $(MODEL_OUT)/renders/explode.mp4 --res 1280 854 --samples 24

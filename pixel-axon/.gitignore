@@ -13,3 +13,4 @@ web/public/data/
 *.blend1
 web/dist-artifact/
 .venv-model/
+model3d/node_modules/

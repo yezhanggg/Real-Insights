@@ -234,6 +234,120 @@ make hero    # blender/renders/hero.png + blender/export/base.glb, frames.glb
 - **Hero still.** The still (`docs/hero.jpg`) also works as the viewer's loading image or as a
   thumbnail when the page is shared.
 
+## 3D model (Center City)
+
+![The Center City model exploded: transit, ground, land cover, parcels, trees and buildings](docs/center-city-model.jpg)
+
+A detailed 3D model of the same 999 m Center City box, built only from open data, in six layers that
+explode apart like the voxel axon: underground transit, ground (terrain, NAIP photo, streets and
+sidewalks), the CNN 2022 land cover, parcels, trees and buildings. `model3d/` builds the layers and
+packs them as glTF for the web; `blender/city_model.py` renders them.
+
+```sh
+make model3d                 # fetch (about 1.2 GB of lidar, once), build every layer, pack into web/public/data/center-city/model/
+make model3d-render          # Blender stills: renders/{assembled,exploded,section,cityhall}.jpg, docs/center-city-model.jpg
+make model3d-anim            # optional, not rendered yet: renders/explode.mp4
+```
+
+`make model3d` runs, with `SITE=center-city` (`MODEL_SITE` in the Makefile):
+
+| Step | What it does |
+|---|---|
+| `model3d/fetch.py` | Downloads the sources into `data/<site>/model-raw/` (git-ignored) and lists them in `sources.json` |
+| `model3d/lidar.py` | The 2024 lidar tiles to 0.5 m surfaces and a 1 m ground model on the local frame (`data/<site>/model3d/lidar_2024.npz`) |
+| `model3d/align.py` | The shift that lines the lon/lat layers up with the lidar (0 m east, 1.0 m south here) and `ground_min` |
+| `model3d/buildings.py`, `ground.py`, `trees.py`, `parcels.py`, `transit.py` | One layer each: `<layer>_web.glb` (uncompressed), `<layer>.npz` for Blender, stats |
+| `model3d/pack.mjs` | glTF-Transform: weld and meshopt compression (16-bit positions, `_FEATURE_ID` kept exact) |
+| `model3d/manifest.py` | `model.json`, `buildings.json` and `trees.json` next to the `.glb` files |
+
+The lidar step needs `laspy` with `lazrs` (in `requirements.txt`); packing needs Node (`model3d/package.json`).
+Blender 5.3 (`/Applications/Blender.app`, `BLENDER=` to change) renders; on a Mac it uses the GPU (Metal).
+
+### Sources
+
+| Layer | Source | Vintage | Licence |
+|---|---|---|---|
+| Roofs, terrain, tree heights | USGS 3DEP lidar [PA_17County_D24](https://rockyweb.usgs.gov/vdelivery/Datasets/Staged/Elevation/LPC/Projects/PA_17County_D24/), four 1 km LAZ tiles found through the [TNM API](https://tnmaccess.nationalmap.gov/api/v1/products), 48 points/m² in the box, classed ground / unclassified only | flown 2024-12-17 to 2025-04-02 (leaf-off) | Public domain |
+| Building footprints, names, addresses | City of Philadelphia, L&I [building footprints](https://services.arcgis.com/fLeGjb7u4uXqeF9q/arcgis/rest/services/LI_BUILDING_FOOTPRINTS/FeatureServer/0) (OpenDataPhilly) | current (fetched 2026-12-08) | City of Philadelphia open data terms (public use, as is) |
+| Year built, stories, use, market value | City of Philadelphia, Office of Property Assessment, [OPA properties](https://services.arcgis.com/fLeGjb7u4uXqeF9q/arcgis/rest/services/OPA_PROPERTIES_PUBLIC/FeatureServer/0); no owner fields are fetched | 2026 assessment | City open data terms |
+| Streets | City Streets Department [curbs](https://services.arcgis.com/fLeGjb7u4uXqeF9q/arcgis/rest/services/Curbs/FeatureServer/0) (polygons of drivable pavement and of the blocks inside the curbs) | current | City open data terms |
+| Parcels | City Department of Records [DOR parcels](https://services.arcgis.com/fLeGjb7u4uXqeF9q/arcgis/rest/services/DOR_Parcel/FeatureServer/0) (active lots); PWD parcels only to place OPA records | current | City open data terms |
+| Trees | Philadelphia Parks & Recreation [tree inventory](https://services.arcgis.com/fLeGjb7u4uXqeF9q/arcgis/rest/services/ppr_tree_inventory_2026/FeatureServer/0) (species, trunk size) | 2026 snapshot | City open data terms |
+| Underground transit, building names and levels | OpenStreetMap through the [Overpass API](https://overpass-api.de): `railway=subway/tram/rail` with `tunnel`/`layer<0`, platforms, stations, `subway_entrance`, corridors at layer -1 | 2026-12-09 | © OpenStreetMap contributors, ODbL 1.0 |
+| Photo, land cover | NAIP 2022 and the CNN 2022 classes already in `data/<site>/grid/` | 2022-05-10 | Public domain; Pixel Axon |
+
+Looked at and not used:
+
+- **City 3D models on PASDA** ([3D_Models](https://www.pasda.psu.edu/download/philacity/data/3D_Models/)): the 2010
+  "downtown" model (exported 2009, 354 objects in the box, 150 faces each) and the 2015 scene geodatabase
+  (859 buildings, elsewhere). Good shapes, but 15 years old: no Comcast Technology Center, W Hotel or Laurel.
+- **OpenStreetMap / Overture buildings** (Overture 2026-11-18: 1,403 buildings in the box, 1,400 of them OSM
+  footprints, heights from OSM or from USGS lidar): one height per building and many towers mapped as parts,
+  so whole-building heights are those of the podium (Comcast Center: 9 m, City Hall: 30 m). Matched to
+  this model's buildings, the median difference is 2.2 m, but 6.7 m on footprints over 1,000 m².
+- **The 2015 lidar** the voxel axon uses (Entwine, 11.7 points/m²): a fallback (`lidar.py --source 2015`);
+  the Comcast Technology Center site is a pit in it.
+- Google Photorealistic 3D Tiles, Mapbox and Cesium ion: keyed and not open, so not used.
+
+### Layers
+
+Local frame (as in the web files): metres, origin at the box centre (`origin_xy` in EPSG:26918), glTF Y-up,
++X east, -Z north; y = 0 at the box's lowest lidar ground (`ground_min_m`, NAVD88). The open vector data
+(lon/lat) is shifted 1.0 m south onto the lidar by `align.py` (footprint/lidar overlap 0.743 to 0.758).
+
+- **Buildings** (907, `buildings.glb` 3.3 MB, 914,000 triangles): each City footprint gets a roof from the 2024 lidar inside it.
+  - The surface is the third-highest return of each 0.5 m cell, after dropping returns that float more
+    than 8 m above the next one down (haze, birds: 200,000 cells had some, up to 120 m over Comcast Center).
+  - Levels: the footprint's roof heights are split where they jump by more than 0.6 m, leaving out pixels
+    whose 3 x 3 neighbourhood spans more than 1.5 m (tower facades fill every height between a podium and
+    its top). Each level is the set of pixels at or above it, cleaned, kept inside the level below and
+    simplified (0.35 m), snapped to the footprint within 0.75 m, so a building is a stack of nested prisms: podiums, setbacks,
+    penthouses. What rises above the highest roof (spires, City Hall's tower and statue) is cut in
+    2.5 m slices; a small part more than 15 m above the rest is dropped as stray returns.
+  - Pitched roofs, domes and crowns (a level whose surface slopes, not one with plant on it) get a cap
+    that follows the smoothed lidar on a 1.5 m mesh instead of a flat top.
+  - Newest source per building: the lidar (2024-25) is newer than every building in the box, so all but
+    three use it. Where OSM says a building is more than 1.6 times taller than the lidar sees, OSM building
+    parts with heights (or the OSM height) are used instead (`source: "osm"`); with the 2015 lidar this
+    rule picks up the Comcast Technology Center, the W Hotel, The Laurel, 1919 Market and The Harper.
+    `source: "city"` (the City's height) is only used where the lidar has no data.
+  - Attributes: name (City, else OSM), address (City), stories (OSM levels, else OPA, kept only if
+    2.2 to 7.5 m a storey), year built (OPA; OPA's 1900 is often an estimate), use (OPA building code,
+    "Condominium (...)" for buildings with 4 or more unit records), market value (sum of the OPA records,
+    an extra key), ground height. `buildings.glb` is one mesh; `_FEATURE_ID` (uint16) is the index into
+    `buildings.json`. Not watertight as one shell, but every prism is closed, so it renders cleanly.
+- **Ground** (`ground.glb` 3.9 MB): the 2024 lidar ground on a 2 m mesh with NAIP 2022 (2048 px JPEG) as a
+  slab 2 m deep; `roadway` = the City's drivable-pavement polygons, 3 cm up; `sidewalk` = the blocks inside
+  the curbs minus the active DOR parcels, 15 cm up with curb faces. Parks and private open land show the photo.
+- **Land cover** (`landcover.glb` 2.1 MB): the same terrain as a 1 m slab with the CNN 2022 classes
+  (1665 px lossless WebP, nearest filtering) in the voxel palette.
+- **Parcels** (1,059 lots, `parcels.glb` 0.1 MB): DOR lot lines, unioned so shared lines are drawn once,
+  25 cm above the terrain, as glTF lines.
+- **Trees** (2,393, `trees.glb` 0.8 MB, `trees.json`): 1,413 inventory trees with heights from the lidar
+  (highest return within the crown, else 3 m + 0.45 m per inch of trunk) and 980 crowns the lidar sees
+  that the inventory does not (canopy peaks at least 5 m high, 2 m clear of buildings and green in the
+  NAIP near-infrared). Low-poly crowns on trunks; `_FEATURE_ID` indexes `trees.json`.
+- **Transit** (`transit.glb` 0.1 MB): the Broad Street Line, the Market-Frankford Line, the subway-surface
+  trolley tunnel, the Regional Rail Commuter Connection and PATCO, from OSM. Tunnels are the tracks of a
+  line buffered 2.4 m, 5 m tall; platforms, concourses (3.5 m slabs 1 m below the street) and entrance
+  shafts. **Depths are approximate**: open data gives the stacking (OSM `layer`), not depths, so top of rail
+  is 1 m + 4.5 m per layer below the street (layer -2: 10 m, -3: 14.5 m, -4: 19 m), which keeps the real
+  order where lines cross.
+
+### Renders
+
+`blender/city_model.py` builds the scene from the `.npz` layers (fast; no glTF import). One scene
+property, `explode` (0..1), drives every layer's height through drivers (75 m between layer bases), the
+dashed leaders at the four corners and the layer frames, so keyframing it animates the whole model.
+Views: `--view assembled | exploded | section | cityhall | plan`, `--explode`, `--res`, `--samples`,
+`--save scene.blend`, `--anim out.mp4`. The look: white page, clay buildings (Cycles, sky light and a
+soft sun, ambient occlusion), violet #7c3aed linework on the buildings (roof outlines and real corners,
+written by `buildings.py` as `buildings_edges.npz` and drawn as thin tubes; Freestyle was too slow on
+900,000 triangles), violet parcels, leaders and transit, the photo washed towards white. The film is
+transparent and the render is put on a white page. The City Hall close-up is drawn without linework. The section cuts every mesh along Market Street (`bmesh` bisect; north of the cut
+stays) and shows the cut faces as a violet poche, with a 26 m block of earth under the ground. The
+tunnels sit inside that block and show only where they cross the cut; the exploded view shows them whole.
+
 ## Credits
 
 - NAIP imagery, USDA Farm Production and Conservation, via Microsoft Planetary Computer.

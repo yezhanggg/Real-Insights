@@ -1,0 +1,13 @@
+{
+  "name": "pixel-axon-model3d",
+  "private": true,
+  "type": "module",
+  "description": "Packs the Center City model layers: meshopt compression and checks (model3d/pack.mjs)",
+  "dependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
+    "@gltf-transform/cli": "^4.5.1",
+    "meshoptimizer": "^1.3.0"
+  }
+}

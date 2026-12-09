@@ -1,5 +1,5 @@
 import { useFrame } from "@react-three/fiber";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import CustomShaderMaterial from "three-custom-shader-material/vanilla";
 import type { Meta, Voxels as VoxelData } from "../data";
@@ -45,6 +45,8 @@ export function makeUniforms(meta: Meta) {
     uGhost: { value: 0 },
     uDots: { value: 1 },
     uPx: { value: 1 },
+    uOut: { value: 0 },
+    uSquash: { value: 0 },
     uVisible: { value: [1, 1, 1, 1, 1, 1, 1] },
     uPalette: { value: palette },
     uCore: { value: new THREE.Color(meta.disagree.core) },
@@ -52,7 +54,7 @@ export function makeUniforms(meta: Meta) {
   };
 }
 
-export function VoxelMesh({ data, meta, ghost = false }: { data: VoxelData; meta: Meta; ghost?: boolean }) {
+export function VoxelMesh({ data, meta, squash = 0, ghost = false }: { data: VoxelData; meta: Meta; squash?: number; ghost?: boolean }) {
   const shape = useStore((s) => s.shape);
   const { mesh, uniforms } = useMemo(() => {
     const base = shape === "dots" ? dotGeometry() : columnGeometry();
@@ -68,6 +70,7 @@ export function VoxelMesh({ data, meta, ghost = false }: { data: VoxelData; meta
     geo.instanceCount = data.n;
     const uniforms = makeUniforms(meta);
     uniforms.uGhost.value = ghost ? 1 : 0;
+    uniforms.uSquash.value = squash;
     uniforms.uDots.value = shape === "dots" ? 1 : 0;
     const mat = new CustomShaderMaterial({
       baseMaterial: THREE.MeshStandardMaterial,
@@ -80,13 +83,23 @@ export function VoxelMesh({ data, meta, ghost = false }: { data: VoxelData; meta
     const mesh = new THREE.Mesh(geo, mat);
     mesh.frustumCulled = false; // positions are made in the shader
     return { mesh, uniforms };
-  }, [data, meta, ghost, shape]);
+  }, [data, meta, ghost, shape, squash]);
+
+  // a site switch or a shape change builds a new mesh: free the old one's buffers and program
+  useEffect(
+    () => () => {
+      mesh.geometry.dispose();
+      (mesh.material as THREE.Material).dispose();
+    },
+    [mesh],
+  );
 
   useFrame(({ camera, size }, dt) => {
     const s = useStore.getState();
     if (camera instanceof THREE.OrthographicCamera) uniforms.uPx.value = (camera.right - camera.left) / camera.zoom / size.width;
     uniforms.uExplode.value = s.explode;
     uniforms.uDissolve.value = s.dissolve;
+    uniforms.uOut.value = s.out;
     uniforms.uTime.value += dt;
     uniforms.uSource.value = s.source === "city" ? 1 : 0;
     uniforms.uJitter.value = s.jitter ? 1 : 0;

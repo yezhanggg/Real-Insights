@@ -45,10 +45,59 @@ export type Voxels = {
   misc: Uint8Array; // seed, jit + 128, prob, 0
 };
 
-export type Data = { meta: Meta; all: Voxels; ghost: Voxels; ghostIndex: Map<number, number>; terrain: Float32Array; photoUrl: string };
+/** One place in data/sites.json; its files sit in data/<id>/. id "" is the old single-site layout (data/meta.json). */
+export type Site = { id: string; name: string; city: string };
+
+export type Data = {
+  site: Site;
+  meta: Meta;
+  all: Voxels;
+  ghost: Voxels;
+  ghostIndex: Map<number, number>;
+  terrain: Float32Array;
+  photoUrl: string;
+  /** Height squash for the exploded stack, in m (0 = none): see squashFor. */
+  squash: number;
+};
+
+/**
+ * Exploded, each class layer gets gap_m of room, but a city's towers can be far taller (Center City: 298 m
+ * against a 45 m gap). As the stack opens, heights ease to s * ln(1 + h / s): the same at the ground (slope 1),
+ * in the same order, and the tallest column ends at 90% of the gap. s is solved for each site; a site that already
+ * fits (Mount Washington, 40 m) gets 0, no squash.
+ */
+export function squashFor(maxHeight: number, gap: number): number {
+  const cap = 0.9 * gap;
+  if (maxHeight <= cap) return 0;
+  const f = (s: number) => s * Math.log1p(maxHeight / s); // rises with s, towards maxHeight
+  let lo = 1e-3;
+  let hi = 1e7;
+  for (let i = 0; i < 80; i++) {
+    const mid = Math.sqrt(lo * hi);
+    if (f(mid) < cap) lo = mid;
+    else hi = mid;
+  }
+  return lo;
+}
 
 // BASE_URL is "./" by default, or "/pixel-axon/" when built for the Vision REAL site (npm run pixel-axon).
-const BASE = `${import.meta.env.BASE_URL}data/`;
+const ROOT = `${import.meta.env.BASE_URL}data/`;
+
+// Before sites.json existed the viewer showed this one place from data/ itself.
+const FALLBACK: Site[] = [{ id: "", name: "Mount Washington", city: "Pittsburgh" }];
+
+/** The list of places, first = default. Falls back to the single flat site when sites.json is missing. */
+export async function loadSites(): Promise<Site[]> {
+  try {
+    const res = await fetch(ROOT + "sites.json");
+    if (!res.ok) return FALLBACK;
+    const list: unknown = await res.json(); // a dev server answers a missing file with index.html: that throws here
+    const ok = Array.isArray(list) ? list.filter((s): s is Site => !!s && typeof s.id === "string" && typeof s.name === "string") : [];
+    return ok.length ? ok.map((s) => ({ ...s, city: s.city ?? "" })) : FALLBACK;
+  } catch {
+    return FALLBACK;
+  }
+}
 
 async function fetchBytes(url: string, onBytes: (n: number) => void): Promise<ArrayBuffer> {
   const res = await fetch(url);
@@ -127,15 +176,53 @@ function pack(buf: ArrayBuffer, meta: Meta, keep?: (i: number, flags: number) =>
   return v;
 }
 
-export async function loadData(onProgress: (got: number, total: number) => void): Promise<Data> {
-  const meta: Meta = await (await fetch(BASE + "meta.json")).json();
+async function fetchPhoto(url: string): Promise<string> {
+  // fetched with the voxels, so the photo is ready when the site dissolves in (no blank base plate)
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return url;
+    return URL.createObjectURL(await res.blob());
+  } catch {
+    return url;
+  }
+}
+
+type Progress = (got: number, total: number) => void;
+const cache = new Map<string, Promise<Data>>();
+const watchers = new Map<string, Set<Progress>>();
+
+/** Load one site, once: a prefetch on hover and the switch itself share the download, and switching back is instant.
+ *  onProgress sees the bytes of the voxels and terrain. */
+export function loadData(site: Site, onProgress?: Progress): Promise<Data> {
+  const set = watchers.get(site.id) ?? new Set<Progress>();
+  watchers.set(site.id, set);
+  if (onProgress) set.add(onProgress);
+  let p = cache.get(site.id);
+  if (!p) {
+    p = fetchSite(site, (g, t) => set.forEach((f) => f(g, t)));
+    p.catch(() => cache.delete(site.id)); // a failed load can be tried again
+    cache.set(site.id, p);
+  }
+  if (onProgress) p.then(() => set.delete(onProgress), () => set.delete(onProgress));
+  return p;
+}
+
+async function fetchSite(site: Site, onProgress: (got: number, total: number) => void): Promise<Data> {
+  const BASE = site.id ? `${ROOT}${site.id}/` : ROOT;
+  const res = await fetch(BASE + "meta.json");
+  if (!res.ok) throw new Error(`${site.name}: meta.json ${res.status}`);
+  const meta: Meta = await res.json();
   const voxBytes = meta.fields.reduce((s, f) => s + f.bytes + ((4 - (f.bytes % 4)) % 4), 0);
   const terBytes = meta.terrain.cols * meta.terrain.rows * 2;
   const total = voxBytes + terBytes;
   let got = 0;
   const scale = meta.voxels_file?.endsWith(".b64.txt") ? 0.75 : 1; // base64 text is 4/3 the bytes
   const tick = (n: number) => onProgress(Math.min((got += n * scale), total), total);
-  const [vb, tb] = await Promise.all([fetchBytes(BASE + (meta.voxels_file ?? "voxels.bin"), tick), fetchBytes(BASE + meta.terrain.file, tick)]);
+  const [vb, tb, photoUrl] = await Promise.all([
+    fetchBytes(BASE + (meta.voxels_file ?? "voxels.bin"), tick),
+    fetchBytes(BASE + meta.terrain.file, tick),
+    fetchPhoto(BASE + meta.photo.file),
+  ]);
   const all = pack(vb, meta);
   const ghost = pack(vb, meta, (_i, f) => (f & 3) !== 0);
   const ghostIndex = new Map<number, number>();
@@ -143,5 +230,9 @@ export async function loadData(onProgress: (got: number, total: number) => void)
   const t16 = new Uint16Array(tb);
   const terrain = new Float32Array(t16.length);
   for (let i = 0; i < t16.length; i++) terrain[i] = t16[i] / 100;
-  return { meta, all, ghost, ghostIndex, terrain, photoUrl: BASE + meta.photo.file };
+  // the tallest column either class map can draw (height for the model, hag for the city map)
+  let maxCm = 0;
+  for (let k = 0; k < all.n; k++) maxCm = Math.max(maxCm, all.gh[k * 4 + 1], all.gh[k * 4 + 2]);
+  const squash = squashFor(maxCm / 100, meta.explode.gap_m);
+  return { site, meta, all, ghost, ghostIndex, terrain, photoUrl, squash };
 }

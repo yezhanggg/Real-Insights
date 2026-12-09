@@ -1,5 +1,10 @@
 {
  "format": "pixel-axon voxels v1",
+ "site": {
+  "id": "mt-washington",
+  "name": "Mount Washington",
+  "city": "Pittsburgh"
+ },
  "count": 308025,
  "grid": {
   "cols": 555,
@@ -128,7 +133,7 @@
    "label": "Water",
    "layer": 1,
    "start": 0,
-   "count": 71477,
+   "count": 74158,
    "palette": [
     "#0B2545",
     "#13315C",
@@ -141,8 +146,8 @@
    "key": "hard",
    "label": "Hard surface",
    "layer": 2,
-   "start": 71477,
-   "count": 89365,
+   "start": 74158,
+   "count": 97136,
    "palette": [
     "#2B2D42",
     "#4A4E69",
@@ -155,8 +160,8 @@
    "key": "open",
    "label": "Open ground",
    "layer": 3,
-   "start": 160842,
-   "count": 43077,
+   "start": 171294,
+   "count": 27307,
    "palette": [
     "#606C38",
     "#8A9A5B",
@@ -169,8 +174,8 @@
    "key": "tree",
    "label": "Trees",
    "layer": 4,
-   "start": 203919,
-   "count": 60993,
+   "start": 198601,
+   "count": 71704,
    "palette": [
     "#0B3D2E",
     "#14593D",
@@ -183,8 +188,8 @@
    "key": "building",
    "label": "Buildings",
    "layer": 5,
-   "start": 264912,
-   "count": 43113,
+   "start": 270305,
+   "count": 37720,
    "palette": [
     "#9A3B3B",
     "#C0504D",
@@ -231,7 +236,7 @@
  },
  "water_levels_m": [
   1.34,
-  1.85,
+  2.94,
   1.6
  ],
  "landmarks": {
@@ -2133,128 +2138,146 @@
    "licence": "Public domain (USGS)"
   },
   "city": {
-   "kind": "standin",
-   "label": "Rules 2019",
-   "date": "2019",
-   "what": "Stand-in for the UVM 2019 city map: prep/rules.py on NAIP 2019-09-18 and 3DEP lidar 2019",
+   "kind": "uvm",
+   "label": "UVM 2010",
+   "date": "2010",
+   "what": "Pittsburgh Land Cover 2010, University of Vermont Spatial Analysis Lab: about 2 ft, 7 classes, from 2010 NAIP, 2006 lidar and county GIS layers. Twelve years older than the photo",
+   "credit": "University of Vermont Spatial Analysis Laboratory, Pittsburgh Land Cover 2010 (UTC program)",
+   "file": "landcover_2010_pittsburgh.img",
+   "classes_in_box": {
+    "tree canopy": 751419,
+    "grass/shrub": 414150,
+    "water": 695255,
+    "buildings": 255259,
+    "roads": 335517,
+    "other paved": 320625
+   },
    "gap_share": 0.0
   },
   "model": {
-   "kind": "standin",
-   "label": "Rules 2022",
+   "kind": "model",
+   "label": "CNN 2022",
    "date": "2022",
-   "what": "Stand-in for the U-Net ensemble: prep/rules.py on NAIP 2022-05-09 and 3DEP lidar 2019"
+   "members": [
+    "dlv3lov_c4_s1",
+    "effb2lov_c4_s1",
+    "r34c512lov_c4_s1"
+   ],
+   "splitter": "r34_c5_s0",
+   "tree_offset": 0.25,
+   "tta": 8,
+   "what": "Mean of three CNNs (DeepLabV3+ ResNet-34, U-Net EfficientNet-B2, U-Net ResNet-34 at 512 px), 8 flips and turns each, on NAIP 2022; trained on Chesapeake Bay land cover, not on this city"
   }
  },
  "stats": {
   "shown": "model",
   "class_share": {
-   "water": 0.232,
-   "hard": 0.2881,
-   "open": 0.1415,
-   "tree": 0.1969,
-   "building": 0.1416
+   "water": 0.2407,
+   "hard": 0.3152,
+   "open": 0.0888,
+   "tree": 0.2329,
+   "building": 0.1224
   },
   "class_share_model": {
-   "water": 0.232,
-   "hard": 0.2881,
-   "open": 0.1415,
-   "tree": 0.1969,
-   "building": 0.1416
+   "water": 0.2407,
+   "hard": 0.3152,
+   "open": 0.0888,
+   "tree": 0.2329,
+   "building": 0.1224
   },
   "class_share_city": {
-   "water": 0.2319,
-   "hard": 0.3104,
-   "open": 0.1194,
-   "tree": 0.2023,
-   "building": 0.136
+   "water": 0.2508,
+   "hard": 0.2367,
+   "open": 0.1494,
+   "tree": 0.2711,
+   "building": 0.0921
   },
   "disagreement": {
-   "all": 0.1107,
-   "core": 0.0628,
-   "edge": 0.048,
-   "edge_band_px_share": 0.1421
+   "all": 0.2296,
+   "core": 0.1818,
+   "edge": 0.0478,
+   "edge_band_px_share": 0.0859
   },
   "top_confusions": [
    {
-    "city": "hard",
-    "model": "open",
-    "px": 112214
+    "city": "open",
+    "model": "hard",
+    "px": 119925
    },
    {
     "city": "tree",
-    "model": "building",
-    "px": 64889
+    "model": "hard",
+    "px": 93780
+   },
+   {
+    "city": "tree",
+    "model": "open",
+    "px": 70883
    },
    {
     "city": "open",
-    "model": "hard",
-    "px": 52360
+    "model": "building",
+    "px": 69521
    },
    {
-    "city": "building",
+    "city": "open",
     "model": "tree",
-    "px": 50531
+    "px": 67896
    },
    {
     "city": "hard",
-    "model": "tree",
-    "px": 6305
-   },
-   {
-    "city": "tree",
-    "model": "hard",
-    "px": 5690
+    "model": "building",
+    "px": 48228
    }
   ],
   "confusion_city_rows_model_cols": [
    [
-    642846,
-    12,
-    12,
+    646666,
+    48095,
+    16,
+    160,
+    318
+   ],
+   [
+    12830,
+    570191,
+    15081,
+    9812,
+    48228
+   ],
+   [
+    4918,
+    119925,
+    151890,
+    67896,
+    69521
+   ],
+   [
+    2845,
+    93780,
+    70883,
+    564756,
+    19155
+   ],
+   [
     0,
-    1
-   ],
-   [
-    46,
-    739076,
-    112214,
-    6305,
-    2908
-   ],
-   [
-    172,
-    52360,
-    274108,
-    2881,
-    1621
-   ],
-   [
-    1,
-    5690,
-    4002,
-    486112,
-    64889
-   ],
-   [
-    6,
-    1428,
-    1918,
-    50531,
-    323086
+    41857,
+    8311,
+    2956,
+    202135
    ]
   ],
   "sanity": {
-   "building_px_hag_over_2_5m": 0.9691,
-   "tree_px_hag_over_2m": 0.9219,
-   "water_px_hag_under_0_5m": 0.9996
+   "building_px_hag_over_2_5m": 0.8182,
+   "tree_px_hag_over_2m": 0.7439,
+   "water_px_hag_under_0_5m": 0.9805
   },
   "city_gap_share": 0.0,
   "dates": {
    "naip": "2022-05-09",
    "lidar": 2019,
    "model": "2022",
-   "city": "2019"
+   "city": "2010"
   }
  }
 }

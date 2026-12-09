@@ -112,7 +112,7 @@ export function Scene({ data }: { data: Data }) {
       <Suspense fallback={null}>
         <BasePlate data={data} />
       </Suspense>
-      <VoxelMesh data={data.all} meta={data.meta} />
+      <VoxelMesh data={data.all} meta={data.meta} squash={data.squash} />
       <VoxelMesh data={data.ghost} meta={data.meta} ghost />
       <Frames data={data} />
       <Landmarks data={data} />

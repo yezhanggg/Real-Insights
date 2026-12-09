@@ -88,6 +88,8 @@ uniform float uColorMode;  // 0 palette, 1 true, 2 false
 uniform float uGhost;      // 1 for the disagreement mesh
 uniform float uDots;       // 1: a round dot at the top of the column, 0: the column itself
 uniform float uPx;         // world metres per screen pixel
+uniform float uOut;        // site switch: 0 drawn, 1 dissolved away
+uniform float uSquash;     // > 0: exploded, heights ease to s * ln(1 + h / s) so towers stay inside their layer
 uniform float uVisible[7];
 uniform vec3 uPalette[20];
 uniform vec3 uCore;
@@ -108,7 +110,10 @@ void main() {
   bool core = mod(flags, 2.0) > 0.5;
   bool deck = mod(floor(flags / 8.0), 2.0) > 0.5;
   float layer = uGhost > 0.5 ? 6.0 : cls + 1.0;
-  float vis = uVisible[int(layer + 0.5)];
+  // site switch: each pixel lifts off on the curl field and shrinks away, at its own time (or the reverse)
+  float o = smoothstep(seed * 0.4, seed * 0.4 + 0.6, uOut);
+  float fade = 1.0 - smoothstep(0.45, 1.0, o);
+  float vis = uVisible[int(layer + 0.5)] * fade;
 
   // per-voxel timing: some pixels leave early, some late
   float e = smoothstep(seed * 0.3, seed * 0.3 + 0.7, uExplode);
@@ -118,13 +123,14 @@ void main() {
   if (deck || uSource < 0.5) h = aGH.y * 0.01;
   else h = cls > 2.5 ? max(aGH.z * 0.01, uFlat) : uFlat;
   if (uJitter > 0.5 && cls > 2.5 && !deck) h = max(h + uJitterH * jit, uFlat);
+  if (uSquash > 0.0) h = mix(h, uSquash * log(1.0 + h / uSquash), e);
   if (uGhost > 0.5) {
     h = 1.2;
     vis *= smoothstep(0.5, 0.92, uExplode);  // hidden when assembled, grows in as the stack settles
   }
 
   vec3 home = vec3((aCell.x + 0.5) * uV, g * mix(1.0, uTerrainK, e) + layer * uGap * e, (aCell.y + 0.5) * uV);
-  float s = uGhost > 0.5 ? 0.86 * vis : 1.0;  // disagreement tiles grow in as they fade in
+  float s = uGhost > 0.5 ? 0.86 * vis : fade;  // disagreement tiles grow in as they fade in
   vec3 p = position * vec3(uV * s, h * vis, uV * s) + home;
   vDot = position.xy * 2.0;
   if (uDots > 0.5) {
@@ -141,6 +147,10 @@ void main() {
   if (uDissolve > 0.0 && d > 0.002) {
     vec3 drift = curlNoise(home * 0.004 + vec3(0.0, uTime * 0.05, seed * 4.0)) * uDissolve * d * (0.4 + seed);
     p += drift;
+  }
+  if (o > 0.0) {
+    vec3 swirl = curlNoise(home * 0.003 + vec3(seed * 4.0, 7.0 + uTime * 0.05, 0.0));
+    p += (swirl * 150.0 * (0.4 + seed) + vec3(0.0, 60.0 * (0.3 + seed), 0.0)) * o;
   }
   if (vis <= 0.001) p = vec3(0.0, -1.0e5, 0.0);
 

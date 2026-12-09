@@ -1,0 +1,12 @@
+[
+ {
+  "id": "mt-washington",
+  "name": "Mount Washington",
+  "city": "Pittsburgh"
+ },
+ {
+  "id": "center-city",
+  "name": "Center City",
+  "city": "Philadelphia"
+ }
+]

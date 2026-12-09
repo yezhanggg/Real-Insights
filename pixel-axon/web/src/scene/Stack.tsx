@@ -1,6 +1,6 @@
 import { Line } from "@react-three/drei";
 import { useFrame, useLoader, useThree } from "@react-three/fiber";
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { Data } from "../data";
 import { LAYER_KEYS, useStore } from "../state";
@@ -27,6 +27,7 @@ export function BasePlate({ data }: { data: Data }) {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
   const group = useRef<THREE.Group>(null);
+  const mat = useRef<THREE.MeshStandardMaterial>(null);
   const geo = useMemo(() => {
     const { cols, rows, cell_m } = data.meta.terrain;
     const g = new THREE.PlaneGeometry((cols - 1) * cell_m, (rows - 1) * cell_m, cols - 1, rows - 1);
@@ -37,17 +38,25 @@ export function BasePlate({ data }: { data: Data }) {
     g.computeVertexNormals();
     return g;
   }, [data]);
+  useEffect(() => () => geo.dispose(), [geo]);
   useFrame(() => {
     const s = useStore.getState();
     const g = group.current;
     if (!g) return;
     g.scale.y = 1 + (data.meta.explode.terrain_exploded - 1) * s.explode;
-    g.visible = s.visible[0];
+    g.visible = s.visible[0] && s.out < 0.999;
+    const m = mat.current;
+    if (m) {
+      // the photo fades with a site switch, a little ahead of the pixels
+      m.opacity = 1 - Math.min(1, s.out * 1.4);
+      m.transparent = m.opacity < 1;
+      m.depthWrite = m.opacity > 0.5;
+    }
   });
   return (
     <group ref={group}>
       <mesh geometry={geo} receiveShadow>
-        <meshStandardMaterial map={tex} roughness={0.95} />
+        <meshStandardMaterial ref={mat} map={tex} roughness={0.95} />
       </mesh>
     </group>
   );
@@ -76,14 +85,14 @@ export function Frames({ data }: { data: Data }) {
     levels.current.forEach((g, i) => {
       if (!g) return;
       g.position.y = i * gap * e;
-      g.visible = e > 0.04 && s.visible[i];
+      g.visible = e > 0.04 && s.visible[i] && s.out < 0.15;
       // the label sits at the frame's north-west corner (screen right in the default view)
       const el = document.getElementById(`tag-${i}`);
       if (el) placeAt(el, v.set(lo, i * gap * e, lo), camera, view);
     });
     if (leaders.current) {
       leaders.current.scale.y = Math.max(6 * gap * e + relief * e, 0.001);
-      leaders.current.visible = e > 0.04;
+      leaders.current.visible = e > 0.04 && s.out < 0.15;
     }
   });
 
@@ -129,7 +138,7 @@ export function Landmarks({ data }: { data: Data }) {
     if (!group.current) return;
     const k = 1 + (data.meta.explode.terrain_exploded - 1) * s.explode;
     group.current.scale.y = k;
-    group.current.visible = s.visible[0] && s.explode > 0.85;
+    group.current.visible = s.visible[0] && s.explode > 0.85 && s.out < 0.15;
     lines.forEach(({ pts }, i) => {
       const el = document.getElementById(`landmark-${i}`);
       const m = pts[Math.floor(pts.length / 2)];
@@ -153,7 +162,8 @@ export function Labels({ data }: { data: Data }) {
   const visible = useStore((s) => s.visible);
   const camera = useStore((s) => s.camera);
   const source = useStore((s) => s.source);
-  const tags = camera === "iso" || camera === "section";
+  const gone = useStore((s) => s.out > 0.15); // a site switch is under way
+  const tags = (camera === "iso" || camera === "section") && !gone;
   const date = data.meta.stats.dates.naip?.slice(0, 4);
   return (
     <div className="labels" aria-hidden="true">
@@ -171,7 +181,7 @@ export function Labels({ data }: { data: Data }) {
       })}
       {Object.keys(data.meta.landmarks).map((name, i) => (
         <div key={name} id={`landmark-${i}`} className="anchor">
-          <div className={"landmark fade" + (visible[0] && e === 2 && camera !== "section" ? " on" : "")}>{name}</div>
+          <div className={"landmark fade" + (visible[0] && e === 2 && camera !== "section" && !gone ? " on" : "")}>{name}</div>
         </div>
       ))}
     </div>

@@ -6,35 +6,43 @@ import { prefersReducedMotion, useStore } from "./state";
 export const easeInOut = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 export const easeOut = (t: number) => 1 - (1 - t) ** 3;
 
-let outRaf = 0;
-let outDone: (() => void) | null = null;
+type Tweenable = "out" | "modelIn";
+const live: Record<Tweenable, { raf: number; done: (() => void) | null }> = {
+  out: { raf: 0, done: null },
+  modelIn: { raf: 0, done: null },
+};
 
-/** Tween the site dissolve (store.out) to 0 (drawn) or 1 (gone). A new call cancels the last one. */
-export function dissolveTo(to: number, ms: number): Promise<void> {
-  cancelAnimationFrame(outRaf);
-  outDone?.(); // let whoever waited on the cancelled tween move on
-  outDone = null;
-  const from = useStore.getState().out;
+/** Tween a 0..1 store value (the voxel dissolve `out`, or the model's reveal `modelIn`). A new call on the
+ *  same value cancels the last one; whoever waited on that one moves on. */
+export function tweenTo(key: Tweenable, to: number, ms: number): Promise<void> {
+  const t = live[key];
+  cancelAnimationFrame(t.raf);
+  t.done?.();
+  t.done = null;
+  const from = useStore.getState()[key];
   const span = Math.abs(to - from);
   if (prefersReducedMotion || span < 1e-3) {
-    useStore.getState().set({ out: to });
+    useStore.getState().set({ [key]: to });
     return Promise.resolve();
   }
   return new Promise((resolve) => {
-    outDone = resolve;
+    t.done = resolve;
     const t0 = performance.now();
     const step = (now: number) => {
       const k = Math.min(1, (now - t0) / (ms * span));
-      useStore.getState().set({ out: from + (to - from) * easeInOut(k) });
-      if (k < 1) outRaf = requestAnimationFrame(step);
+      useStore.getState().set({ [key]: from + (to - from) * easeInOut(k) });
+      if (k < 1) t.raf = requestAnimationFrame(step);
       else {
-        outDone = null;
+        t.done = null;
         resolve();
       }
     };
-    outRaf = requestAnimationFrame(step);
+    t.raf = requestAnimationFrame(step);
   });
 }
+
+/** Tween the site dissolve (store.out) to 0 (drawn) or 1 (gone). */
+export const dissolveTo = (to: number, ms: number) => tweenTo("out", to, ms);
 
 /** Resolves after n painted frames (lets new meshes upload before they dissolve in). */
 export const frames = (n: number) =>

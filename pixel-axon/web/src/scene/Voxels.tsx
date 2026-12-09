@@ -100,6 +100,7 @@ export function VoxelMesh({ data, meta, squash = 0, ghost = false }: { data: Vox
     uniforms.uExplode.value = s.explode;
     uniforms.uDissolve.value = s.dissolve;
     uniforms.uOut.value = s.out;
+    mesh.visible = s.out < 0.999; // gone (a site switch, or Model mode): skip 300k instances
     uniforms.uTime.value += dt;
     uniforms.uSource.value = s.source === "city" ? 1 : 0;
     uniforms.uJitter.value = s.jitter ? 1 : 0;

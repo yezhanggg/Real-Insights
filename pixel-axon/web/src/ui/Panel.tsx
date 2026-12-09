@@ -1,9 +1,12 @@
 import type { ReactElement } from "react";
 import type { Data, Site } from "../data";
+import type { BuildingStats } from "../model/colors";
+import type { ModelInfo } from "../model/info";
 import { useTweened } from "../motion";
 import { startPlay } from "../scene/Scene";
 import { layerName, layerShare } from "../scene/Stack";
 import { type CameraPreset, type ColorMode, LAYER_KEYS, type Shape, type SourceKey, useStore } from "../state";
+import { ModelDisplay, ModelLayers } from "./ModelPanel";
 import { Seg } from "./Seg";
 
 // The controls column: place, explode, layers (with the two class maps), display. Few words.
@@ -149,58 +152,68 @@ function Layers({ data }: { data: Data }) {
   );
 }
 
-function Display() {
+function Views() {
   const camera = useStore((s) => s.camera);
+  const setCamera = useStore((s) => s.setCamera);
+  return (
+    <Seg<CameraPreset>
+      id="camera"
+      className="views"
+      label="View"
+      value={camera}
+      options={VIEWS.map(([v, text, title]) => ({
+        value: v,
+        title,
+        label: (
+          <>
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              {VIEW_ICON[v]}
+            </svg>
+            <span>{text}</span>
+          </>
+        ),
+      }))}
+      onChange={(v) => setCamera(v)}
+    />
+  );
+}
+
+function Display({ model }: { model?: { info: ModelInfo; stats: BuildingStats | null } | null }) {
   const color = useStore((s) => s.color);
   const shape = useStore((s) => s.shape);
   const set = useStore((s) => s.set);
-  const setCamera = useStore((s) => s.setCamera);
   return (
-    <section className="card" aria-labelledby="h-display">
+    <section className={"card" + (model ? " enter" : "")} aria-labelledby="h-display">
       <div className="card-head">
         <h2 id="h-display">Display</h2>
       </div>
-      <Seg<CameraPreset>
-        id="camera"
-        className="views"
-        label="View"
-        value={camera}
-        options={VIEWS.map(([v, text, title]) => ({
-          value: v,
-          title,
-          label: (
-            <>
-              <svg viewBox="0 0 20 20" aria-hidden="true">
-                {VIEW_ICON[v]}
-              </svg>
-              <span>{text}</span>
-            </>
-          ),
-        }))}
-        onChange={(v) => setCamera(v)}
-      />
-      <div className="pair">
-        <Seg<ColorMode>
-          id="colour"
-          label="Colour"
-          value={color === "false" ? "true" : color}
-          options={[
-            { value: "palette", label: "Classes", title: "Class colours, shaded by the photo" },
-            { value: "true", label: "Photo", title: "The photo's own colours" },
-          ]}
-          onChange={(v) => set({ color: v })}
-        />
-        <Seg<Shape>
-          id="shape"
-          label="Pixels as"
-          value={shape}
-          options={[
-            { value: "dots", label: "Dots", title: "A dot at the top of each pixel, like a lidar point cloud" },
-            { value: "cubes", label: "Cubes", title: "Full-height columns" },
-          ]}
-          onChange={(v) => set({ shape: v })}
-        />
-      </div>
+      <Views />
+      {model ? (
+        <ModelDisplay info={model.info} stats={model.stats} />
+      ) : (
+        <div className="pair">
+          <Seg<ColorMode>
+            id="colour"
+            label="Colour"
+            value={color === "false" ? "true" : color}
+            options={[
+              { value: "palette", label: "Classes", title: "Class colours, shaded by the photo" },
+              { value: "true", label: "Photo", title: "The photo's own colours" },
+            ]}
+            onChange={(v) => set({ color: v })}
+          />
+          <Seg<Shape>
+            id="shape"
+            label="Pixels as"
+            value={shape}
+            options={[
+              { value: "dots", label: "Dots", title: "A dot at the top of each pixel, like a lidar point cloud" },
+              { value: "cubes", label: "Cubes", title: "Full-height columns" },
+            ]}
+            onChange={(v) => set({ shape: v })}
+          />
+        </div>
+      )}
     </section>
   );
 }
@@ -228,19 +241,54 @@ export function SiteSwitch({ sites, value, busy, onChange, onPeek }: { sites: Si
   );
 }
 
-export function Panel({ data, onAbout }: { data: Data; onAbout: () => void }) {
+/** The controls under the place switch. With a model open, its layers and Display tools take the voxels' place. */
+export function Panel({ data, model, onAbout }: { data: Data; model: { info: ModelInfo; stats: BuildingStats | null } | null; onAbout: () => void }) {
   return (
     <>
       <Explode />
-      <Layers data={data} />
-      <Display />
+      {model ? <ModelLayers key="layers-m" info={model.info} /> : <Layers key="layers-v" data={data} />}
+      <Display key={model ? "display-m" : "display-v"} model={model} />
       <button type="button" className="about-link" onClick={onAbout}>
         <svg viewBox="0 0 20 20" aria-hidden="true">
           <circle cx="10" cy="10" r="7.25" />
           <path d="M10 9v4.5M10 6.4v.1" />
         </svg>
-        How the pixels were made
+        {model ? "How the model was made" : "How the pixels were made"}
       </button>
     </>
   );
+}
+
+/** Place, size, north and scale: the drawing's title block, at the foot of the column. */
+export function TitleCard({ data, count }: { data: Data; count: string }) {
+  const { meta, site } = data;
+  const side = meta.grid.cols * meta.grid.voxel_m;
+  return (
+    <section className="card titlecard" aria-label="Title block">
+      <div className="tc-text">
+        <div className="tb-title" key={site.id}>
+          {site.name}
+          {site.city && <span>, {site.city}</span>}
+        </div>
+        <div className="tb-sub">
+          {side >= 998 && side <= 1002 ? "1 km" : `${Math.round(side)} m`} square · {count}
+        </div>
+      </div>
+      <div className="tc-north" title="North">
+        <svg id="north-needle" viewBox="-12 -12 24 24" aria-hidden="true">
+          <path d="M0 -10 L5 6 L0 3 L-5 6 Z" />
+        </svg>
+        <span>N</span>
+      </div>
+      <div className="tc-scale" title="Scale at the centre of the drawing">
+        <div id="scale-bar" className="bar" />
+        <span id="scale-label">100 m</span>
+      </div>
+    </section>
+  );
+}
+
+export function useVoxelCount(data: Data): string {
+  const n = useTweened(data.meta.count, 900);
+  return `${Math.round(n).toLocaleString("en-US")} voxels of ${data.meta.grid.voxel_m.toFixed(1)} m`;
 }

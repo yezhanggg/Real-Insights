@@ -36,9 +36,22 @@ type Glide = {
   t: number;
 };
 
-export function Rig({ data }: { data: Data }) {
+// How much of a taller stack each view's fit height takes up (the fits were set on the voxels' 310 m stack)
+const TALL: Record<CameraPreset, number> = { iso: 0.82, oblique: 0.62, plan: 0, section: 1 };
+const BASE_TOP = 310;
+
+/** The scale bar's length: the longest round distance that stays within `px` on screen. */
+const NICE = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000];
+function niceScale(zoom: number, px = 88): number {
+  let best = NICE[0];
+  for (const m of NICE) if (m * zoom <= px) best = m;
+  return best;
+}
+
+/** top: the top of the fully exploded stack in m (the voxels' 310, or a model's own). */
+export function Rig({ data, top = BASE_TOP }: { data: Data; top?: number }) {
   const size = data.meta.grid.cols * data.meta.grid.voxel_m;
-  const target = useMemo(() => new THREE.Vector3(size / 2, 140, size / 2), [size]);
+  const target = useMemo(() => new THREE.Vector3(size / 2, (140 * top) / BASE_TOP, size / 2), [size, top]);
   const start = useRef(target.clone()).current; // OrbitControls' first target; glides move it after that
   // stable objects: a new vector on each render would make React reset the camera on every re-render
   const startPos = useRef(start.clone().addScaledVector(PRESETS.iso.dir, DIST)).current;
@@ -61,7 +74,8 @@ export function Rig({ data }: { data: Data }) {
   const fitZoom = (c: CameraPreset) => {
     const p = PRESETS[c];
     const k = size / 999; // the fits were set on the 999 m Mount Washington box
-    return Math.min((view.width - labelRoom(c)) / (p.fit[0] * k), view.height / (p.fit[1] * k));
+    const h = p.fit[1] + TALL[c] * Math.max(0, top - BASE_TOP);
+    return Math.min((view.width - labelRoom(c)) / (p.fit[0] * k), view.height / (h * k));
   };
 
   // first frame: sit at the preset. Every preset change or new site after that: glide to it.
@@ -162,7 +176,12 @@ export function Rig({ data }: { data: Data }) {
     const needle = document.getElementById("north-needle");
     if (needle) needle.style.transform = `rotate(${ang.toFixed(1)}deg)`;
     const bar = document.getElementById("scale-bar");
-    if (bar) bar.style.width = `${Math.max(10, 100 * c.zoom).toFixed(1)}px`;
+    if (bar) {
+      const m = niceScale(c.zoom);
+      bar.style.width = `${(m * c.zoom).toFixed(1)}px`;
+      const label = document.getElementById("scale-label");
+      if (label && label.textContent !== `${m} m`) label.textContent = `${m} m`;
+    }
   }, -1);
 
   const rotate = PRESETS[preset].rotate;

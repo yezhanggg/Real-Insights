@@ -27,6 +27,7 @@ export function Picking({ data }: { data: Data }) {
       raf = 0;
       const ev = last;
       const s = useStore.getState();
+      if (s.mode !== "voxels") return; // the model picks its own buildings
       if (!ev || !s.visible[6] || s.explode < 0.6) {
         if (s.hover) s.set({ hover: null });
         return;
@@ -69,7 +70,7 @@ export function Picking({ data }: { data: Data }) {
     };
     const leave = () => {
       last = null;
-      useStore.getState().set({ hover: null });
+      if (useStore.getState().mode === "voxels") useStore.getState().set({ hover: null });
     };
     el.addEventListener("pointermove", move);
     el.addEventListener("pointerleave", leave);

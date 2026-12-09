@@ -1,0 +1,156 @@
+{
+ "site": "center-city",
+ "crs": "EPSG:26918",
+ "origin_xy": [
+  485649.3,
+  4422410.1
+ ],
+ "ground_min_m": 4.95,
+ "size_m": 999,
+ "max_height_m": 344.1,
+ "layers": [
+  {
+   "id": "transit",
+   "label": "Underground transit",
+   "file": "transit.glb",
+   "color": "#7c3aed",
+   "count": 5,
+   "source": "OpenStreetMap (ODbL): SEPTA Broad Street and Market-Frankford Lines, subway-surface trolley tunnel, Regional Rail Commuter Connection, PATCO; platforms, concourses, entrances. Depths approximate",
+   "detail": {
+    "lines": [
+     "Broad Street Line (SEPTA subway)",
+     "Market-Frankford Line (SEPTA subway)",
+     "PATCO Speedline",
+     "Regional Rail: Center City Commuter Connection (SEPTA)",
+     "Subway-surface trolley tunnel (SEPTA)"
+    ],
+    "stations": [
+     "15th-16th & Locust",
+     "Suburban Station",
+     "15th Street",
+     "Walnut-Locust",
+     "City Hall",
+     "19th Street"
+    ],
+    "entrances": 35,
+    "depth_rule": "top of rail = street - (1.0 + 4.5 x |OSM layer|) m; approximate"
+   }
+  },
+  {
+   "id": "ground",
+   "label": "Ground",
+   "file": "ground.glb",
+   "color": "#d6d3d1",
+   "count": 3,
+   "source": "USGS 3DEP lidar 2024 ground (2024-12-17..2025-04-02), NAIP 2022 photo, City of Philadelphia curbs and DOR parcels",
+   "detail": {
+    "nodes": [
+     "terrain (NAIP photo)",
+     "roadway (City curbs: drivable pavement)",
+     "sidewalk (blocks inside the curbs minus parcels, +0.15 m)"
+    ],
+    "roadway_m2": 192038,
+    "sidewalk_m2": 147008
+   }
+  },
+  {
+   "id": "landcover",
+   "label": "Land cover (CNN 2022)",
+   "file": "landcover.glb",
+   "color": "#8D99AE",
+   "count": 5,
+   "source": "Pixel Axon CNN 2022 land cover on NAIP 2022 (the voxel model's classes and palette)",
+   "detail": {
+    "palette": {
+     "water": "#1D4E89",
+     "hard": "#8D99AE",
+     "open": "#B5C99A",
+     "tree": "#1F7A4D",
+     "building": "#E07A5F"
+    },
+    "share": {
+     "water": 0.0306,
+     "hard": 0.3482,
+     "open": 0.0143,
+     "tree": 0.0316,
+     "building": 0.5753
+    }
+   }
+  },
+  {
+   "id": "parcels",
+   "label": "Parcels",
+   "file": "parcels.glb",
+   "color": "#a78bfa",
+   "count": 1059,
+   "source": "City of Philadelphia, Department of Records parcels (lot lines)",
+   "detail": {
+    "length_km": 73.8
+   }
+  },
+  {
+   "id": "trees",
+   "label": "Trees",
+   "file": "trees.glb",
+   "color": "#8fbf9a",
+   "count": 2393,
+   "source": "Philadelphia Parks & Recreation tree inventory 2026 (species, trunk size) with heights from the 2024 lidar, plus lidar crowns the inventory does not hold",
+   "detail": {
+    "inventory": 1413,
+    "lidar": 980,
+    "max_height_m": 45.0
+   }
+  },
+  {
+   "id": "buildings",
+   "label": "Buildings",
+   "file": "buildings.glb",
+   "color": "#f4f2ee",
+   "count": 907,
+   "source": "City of Philadelphia building footprints, roofs from the 2024 lidar (setbacks, spires, sloped roofs), attributes from OPA and OpenStreetMap",
+   "detail": {
+    "sources": {
+     "lidar": 904,
+     "osm": 3,
+     "city": 0
+    },
+    "levels": 2758,
+    "triangles": 914064,
+    "feature_attribute": "_FEATURE_ID (uint16) = index into buildings.json"
+   }
+  }
+ ],
+ "renders": {
+  "assembled": "renders/assembled.jpg",
+  "exploded": "renders/exploded.jpg",
+  "section": "renders/section.jpg",
+  "cityhall": "renders/cityhall.jpg"
+ },
+ "axes": "glTF Y-up, +X east, -Z north, metres; origin = box centre (origin_xy in crs); y = 0 at ground_min_m (NAVD88 metres)",
+ "explode": {
+  "order": [
+   "transit",
+   "ground",
+   "landcover",
+   "parcels",
+   "trees",
+   "buildings"
+  ],
+  "gap_m": 75
+ },
+ "vector_shift_m": [
+  0.0,
+  -1.0
+ ],
+ "credits": [
+  "Roofs, terrain and tree heights: USGS 3D Elevation Program lidar, project PA_17County_D24 (flown 2024-12-17..2025-04-02), public domain",
+  "Building footprints, names and addresses: City of Philadelphia, L&I building footprints (OpenDataPhilly), City of Philadelphia open data terms",
+  "Year built, stories, use and market value: City of Philadelphia, Office of Property Assessment (OPA properties), City of Philadelphia open data terms",
+  "Streets: City of Philadelphia Streets Department, curbs (drivable pavement); parcels: City of Philadelphia Department of Records, City of Philadelphia open data terms",
+  "Trees: Philadelphia Parks & Recreation tree inventory (2026 snapshot), City of Philadelphia open data terms",
+  "Underground transit, some building names and levels: © OpenStreetMap contributors, ODbL 1.0 (transit.glb and the OSM-derived fields are available under the ODbL)",
+  "Photo: USDA NAIP 2022 (2022-05-10), public domain, via Microsoft Planetary Computer",
+  "Land cover: Pixel Axon CNN 2022 (Ye Zhang's MUSA lot model ensemble on NAIP 2022)",
+  "Model, Blender renders and Vision REAL look: Ye Zhang, 2026. Render fonts: Space Grotesk and DM Sans (SIL Open Font License)"
+ ]
+}

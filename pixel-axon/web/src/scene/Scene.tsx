@@ -1,14 +1,21 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { EffectComposer, N8AO } from "@react-three/postprocessing";
 import { BlendFunction, Effect } from "postprocessing";
-import { Suspense, useEffect, useMemo } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { Data } from "../data";
+import type { LoadedModel } from "../model/load";
 import { useStore } from "../state";
 import { Picking } from "./Picking";
 import { Rig } from "./Rig";
 import { BasePlate, Frames, Landmarks } from "./Stack";
 import { VoxelMesh } from "./Voxels";
+
+// Model mode lives in its own chunk (model/index.ts), fetched the first time a model is opened.
+const ModelScene = lazy(() => import("../model").then((m) => ({ default: m.ModelScene })));
+
+/** Top of the fully exploded voxel stack, m: the camera fits were tuned on it. */
+export const VOXEL_TOP = 310;
 
 // A light 4 x 4 Bayer dither on the final image, for extra pixel crunch.
 const DITHER = /* glsl */ `
@@ -100,15 +107,51 @@ export function openOnce() {
   });
 }
 
-export function Scene({ data }: { data: Data }) {
+/** The voxels' light. As the model builds, the sun hands over to the model's own shadow-casting light and the
+ *  sky brightens, with a lavender bounce from below, for a white clay look. */
+function Lights() {
   const sun = useMemo(() => new THREE.Vector3(-500, 900, -350), []);
+  const ref = useRef<THREE.DirectionalLight>(null);
+  const fill = useRef<THREE.DirectionalLight>(null);
+  const hemi = useRef<THREE.HemisphereLight>(null);
+  const ground = useMemo(() => [new THREE.Color("#8a8f98"), new THREE.Color("#d6d0e4")], []);
+  useFrame(() => {
+    const m = useStore.getState().modelIn;
+    if (ref.current) ref.current.intensity = 2.2 * (1 - m);
+    if (fill.current) fill.current.intensity = 0.35 + 0.2 * m;
+    if (hemi.current) {
+      hemi.current.intensity = 1.1 + 0.35 * m;
+      hemi.current.groundColor.copy(ground[0]).lerp(ground[1], m);
+    }
+  });
   return (
-    <Canvas dpr={[1, 1.75]} gl={{ antialias: false, powerPreference: "high-performance" }} flat={false}>
+    <>
+      <hemisphereLight ref={hemi} args={["#ffffff", "#8a8f98", 1.1]} />
+      <directionalLight ref={ref} position={sun} intensity={2.2} />
+      <directionalLight ref={fill} position={[700, 300, 900]} intensity={0.35} />
+    </>
+  );
+}
+
+const SHADOWS = { enabled: true, type: THREE.PCFShadowMap };
+
+export function Scene({ data, model }: { data: Data; model: LoadedModel | null }) {
+  const mode = useStore((s) => s.mode);
+  const size = data.meta.grid.cols * data.meta.grid.voxel_m;
+  const top = mode === "model" && model ? model.top : VOXEL_TOP;
+  return (
+    <Canvas
+      dpr={[1, 1.75]}
+      gl={{ antialias: false, powerPreference: "high-performance" }}
+      flat={false}
+      shadows={SHADOWS}
+      onCreated={({ gl }) => {
+        gl.localClippingEnabled = true; // the model's Cut
+      }}
+    >
       <Background />
-      <hemisphereLight args={["#ffffff", "#8a8f98", 1.1]} />
-      <directionalLight position={sun} intensity={2.2} />
-      <directionalLight position={[700, 300, 900]} intensity={0.35} />
-      <Rig data={data} />
+      <Lights />
+      <Rig data={data} top={top} />
       <Suspense fallback={null}>
         <BasePlate data={data} />
       </Suspense>
@@ -117,6 +160,11 @@ export function Scene({ data }: { data: Data }) {
       <Frames data={data} />
       <Landmarks data={data} />
       <Picking data={data} />
+      {model && (
+        <Suspense fallback={null}>
+          <ModelScene model={model} size={size} />
+        </Suspense>
+      )}
       <Player />
       <Effects />
     </Canvas>

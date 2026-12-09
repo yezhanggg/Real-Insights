@@ -4,6 +4,11 @@ export type ColorMode = "palette" | "true" | "false";
 export type CameraPreset = "iso" | "oblique" | "plan" | "section";
 export type SourceKey = "model" | "city";
 export type Shape = "dots" | "cubes";
+export type Mode = "voxels" | "model";
+export type ColorBy = "clay" | "height" | "age" | "use";
+
+/** The tooltip: plain lines (the voxel disagreement layer), or a building with a heading and figures. */
+export type Hover = { x: number; y: number; text: string[]; head?: string; rows?: [string, string][] };
 
 // layers 0..6: base plate, water, hard, open, tree, building, disagreement
 export const LAYER_KEYS = ["base", "water", "hard", "open", "tree", "building", "disagree"] as const;
@@ -21,12 +26,27 @@ type State = {
   cameraNonce: number; // bumps to re-apply the same preset
   visible: boolean[];
   out: number; // site switch: 0 = the site is drawn, 1 = dissolved away
-  hover: { x: number; y: number; text: string[] } | null;
+  hover: Hover | null;
+  // the 3D model (model/): mode, its reveal, layers and building tools
+  mode: Mode;
+  modelIn: number; // 0 = the model is gone, 1 = fully built
+  modelVisible: boolean[]; // one per model.json layer, bottom to top
+  colorBy: ColorBy;
+  cut: number; // 0..1 of the tallest building; 1 = no cut
+  pinned: number | null; // building index in buildings.json
   set: (p: Partial<State>) => void;
   toggleLayer: (i: number) => void;
   soloLayer: (i: number) => void; // only this layer; again to show all
   showAll: () => void;
   setCamera: (c: CameraPreset) => void;
+  toggleModelLayer: (i: number) => void;
+  soloModelLayer: (i: number) => void;
+  showAllModel: () => void;
+};
+
+const solo = (vis: boolean[], i: number) => {
+  const only = vis.every((v, k) => v === (k === i));
+  return vis.map((_, k) => only || k === i);
 };
 
 const reduced = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -46,15 +66,20 @@ export const useStore = create<State>((set) => ({
   visible: [true, true, true, true, true, true, true],
   out: 0,
   hover: null,
+  mode: "voxels",
+  modelIn: 0,
+  modelVisible: [],
+  colorBy: "clay",
+  cut: 1,
+  pinned: null,
   set: (p) => set(p),
   toggleLayer: (i) => set((s) => ({ visible: s.visible.map((v, k) => (k === i ? !v : v)) })),
-  soloLayer: (i) =>
-    set((s) => {
-      const solo = s.visible.every((v, k) => v === (k === i));
-      return { visible: s.visible.map((_, k) => solo || k === i) };
-    }),
+  soloLayer: (i) => set((s) => ({ visible: solo(s.visible, i) })),
   showAll: () => set((s) => ({ visible: s.visible.map(() => true) })),
   setCamera: (c) => set((s) => ({ camera: c, cameraNonce: s.cameraNonce + 1 })),
+  toggleModelLayer: (i) => set((s) => ({ modelVisible: s.modelVisible.map((v, k) => (k === i ? !v : v)) })),
+  soloModelLayer: (i) => set((s) => ({ modelVisible: solo(s.modelVisible, i) })),
+  showAllModel: () => set((s) => ({ modelVisible: s.modelVisible.map(() => true) })),
 }));
 
 export const prefersReducedMotion = reduced;

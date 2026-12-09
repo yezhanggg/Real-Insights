@@ -1,5 +1,7 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Data } from "../data";
+import { assetUrl, type ModelRef } from "../model/info";
+import { Seg } from "./Seg";
 
 /** "EPSG:26917" -> "UTM 17N" (NAD83 UTM zones); anything else as given. */
 function crsName(crs: string): string {
@@ -10,8 +12,11 @@ function crsName(crs: string): string {
 // what each kind of class source is, in a few words (meta.sources.*.kind)
 const KIND: Record<string, string> = { model: "a model run on the photo", uvm: "the city's land-cover map" };
 
-export function About({ data, onClose }: { data: Data; onClose: () => void }) {
-  const { meta } = data;
+type Tab = "pixels" | "model";
+
+/** The About sheet: how the pixels were made, and, for a site with a 3D model, how the model was made. */
+export function About({ data, model, initial, onClose }: { data: Data; model: ModelRef | null; initial: Tab; onClose: () => void }) {
+  const [tab, setTab] = useState<Tab>(model ? initial : "pixels");
   const ref = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     ref.current?.focus();
@@ -19,6 +24,119 @@ export function About({ data, onClose }: { data: Data; onClose: () => void }) {
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
   }, [onClose]);
+  return (
+    <div className="sheet-wrap" role="dialog" aria-modal="true" aria-labelledby="about-title" onClick={onClose}>
+      <article className="sheet" onClick={(e) => e.stopPropagation()}>
+        <header>
+          <div>
+            <p className="kicker">
+              {data.site.name}
+              {data.site.city ? `, ${data.site.city}` : ""}
+            </p>
+            <h2 id="about-title">{tab === "model" ? "How the model was made" : "How the pixels were made"}</h2>
+          </div>
+          <button ref={ref} type="button" className="close" onClick={onClose} aria-label="Close">
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M5 5l10 10M15 5 5 15" />
+            </svg>
+          </button>
+        </header>
+        {model && (
+          <Seg<Tab>
+            className="about-tabs"
+            label="About"
+            value={tab}
+            options={[
+              { value: "model", label: "3D model" },
+              { value: "pixels", label: "Voxels" },
+            ]}
+            onChange={setTab}
+          />
+        )}
+        {tab === "model" && model ? <ModelAbout model={model} /> : <PixelsAbout data={data} />}
+      </article>
+    </div>
+  );
+}
+
+// the renders' tab names; any other key in model.json is shown too, capitalised
+const RENDER_NAMES: Record<string, string> = { assembled: "Assembled", exploded: "Exploded", section: "Section", cityhall: "City Hall" };
+const renderName = (k: string) => RENDER_NAMES[k] ?? k.charAt(0).toUpperCase() + k.slice(1).replace(/[_-]+/g, " ");
+
+function ModelAbout({ model }: { model: ModelRef }) {
+  const { info } = model;
+  const [broken, setBroken] = useState<string[]>([]);
+  const renders = Object.entries(info.renders ?? {})
+    .filter(([k, v]) => v && !broken.includes(k))
+    .map(([k]) => [k, renderName(k)] as [string, string]);
+  const [shot, setShot] = useState(renders[0]?.[0] ?? "assembled");
+  const cur = renders.find(([k]) => k === shot) ?? renders[0];
+  const [cx, cy] = info.origin_xy ?? [0, 0];
+  return (
+    <>
+      {cur && (
+        <figure className="renders">
+          <div className="render-frame">
+            <img
+              key={cur[0]}
+              src={assetUrl(model, info.renders![cur[0]]!)}
+              alt={`Blender render of the model, ${cur[1].toLowerCase()}`}
+              onError={() => setBroken((b) => [...b, cur[0]])}
+            />
+          </div>
+          <figcaption>
+            {renders.length > 1 ? (
+              <Seg<string> className="render-tabs" label="Render" value={cur[0]} options={renders.map(([k, label]) => ({ value: k, label }))} onChange={(v) => setShot(v as typeof shot)} />
+            ) : (
+              <span />
+            )}
+            <span>Rendered in Blender from the same files the viewer draws.</span>
+          </figcaption>
+        </figure>
+      )}
+      <dl className="facts model-facts">
+        <div>
+          <dt>The box</dt>
+          <dd>
+            {info.size_m} m square in {crsName(info.crs)}, centred on {Math.round(cx).toLocaleString("en-US")} E, {Math.round(cy).toLocaleString("en-US")} N. Heights are measured up from the lowest ground in the box (elevation {(+info.ground_min_m).toFixed(1)} m); the tallest point is{" "}
+            {Math.round(info.max_height_m)} m above it.
+          </dd>
+        </div>
+        {[...info.layers].reverse().map((l) => (
+          <div key={l.id}>
+            <dt>
+              <span className="dot" style={{ background: l.color }} />
+              {l.label}
+            </dt>
+            <dd>
+              {l.count > 1 ? `${l.count.toLocaleString("en-US")}. ` : ""}
+              {l.source}
+              {!!l.detail?.lines?.length && <span className="sub">Lines: {l.detail.lines.join(", ")}.</span>}
+              {!!l.detail?.stations?.length && <span className="sub">Stations: {l.detail.stations.join(", ")}.</span>}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <p className="note">
+        Hover a building for its height, age and use; click to pin it.{info.layers.some((l) => l.id === "trees") ? " Hover a tree for its species and size." : ""} Colour by, Cut and Explode are in the panel.
+      </p>
+      {!!info.credits?.length && (
+        <>
+          <h3>Credits</h3>
+          <ul className="credits">
+            {info.credits.map((c, i) => (
+              <li key={i}>{c}</li>
+            ))}
+            <li>three.js, React Three Fiber, meshoptimizer, three-mesh-bvh, N8AO.</li>
+          </ul>
+        </>
+      )}
+    </>
+  );
+}
+
+function PixelsAbout({ data }: { data: Data }) {
+  const { meta } = data;
   const lid = meta.sources.lidar;
   const m = meta.sources.model;
   const c = meta.sources.city;
@@ -30,22 +148,7 @@ export function About({ data, onClose }: { data: Data; onClose: () => void }) {
   // a placeholder source's "what" in meta starts "Stand-in for <the real source>: ..."
   const standsFor = (what: string | undefined, other: string) => /^Stand-in for (.+?):/i.exec(what ?? "")?.[1] ?? other;
   return (
-    <div className="sheet-wrap" role="dialog" aria-modal="true" aria-labelledby="about-title" onClick={onClose}>
-      <article className="sheet" onClick={(e) => e.stopPropagation()}>
-        <header>
-          <div>
-            <p className="kicker">
-              {data.site.name}
-              {data.site.city ? `, ${data.site.city}` : ""}
-            </p>
-            <h2 id="about-title">How the pixels were made</h2>
-          </div>
-          <button ref={ref} type="button" className="close" onClick={onClose} aria-label="Close">
-            <svg viewBox="0 0 20 20" aria-hidden="true">
-              <path d="M5 5l10 10M15 5 5 15" />
-            </svg>
-          </button>
-        </header>
+    <>
         <dl className="facts">
           <div>
             <dt>Photo</dt>
@@ -111,7 +214,6 @@ export function About({ data, onClose }: { data: Data; onClose: () => void }) {
           <li>three.js, React Three Fiber, drei, three-custom-shader-material, N8AO.</li>
           <li>Pipeline, model and drawing: Ye Zhang, 2026.</li>
         </ul>
-      </article>
-    </div>
+    </>
   );
 }

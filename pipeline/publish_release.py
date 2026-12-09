@@ -13,6 +13,8 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+import threading
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
@@ -52,20 +54,31 @@ def main() -> None:
         sys.exit(f"Could not create the bucket: {r.status_code} {r.text[:200]}")
     # The data files, and the map tiles (pipeline/build_tiles.py) when they were built.
     files = sorted(p for p in (OUT / rel).rglob("*") if p.is_file() and (p.name.endswith(".json.gz") or p.suffix == ".pmtiles" or p.name == "index.json"))
-    s = requests.Session()
+    local = threading.local()  # one session per thread: requests.Session is not thread-safe
 
     def put(p: Path) -> str:
         k = p.relative_to(OUT).as_posix()
-        for attempt in range(4):
-            resp = s.post(
-                f"{url}/storage/v1/object/{BUCKET}/{k}",
-                headers={**head, "content-type": "application/json" if p.suffix == ".json" else "application/octet-stream", "cache-control": "public, max-age=31536000, immutable", "x-upsert": "true"},
-                data=p.read_bytes(),
-                timeout=120,
-            )
+        if not hasattr(local, "s"):
+            local.s = requests.Session()
+        last = ""
+        for attempt in range(5):
+            try:
+                resp = local.s.post(
+                    f"{url}/storage/v1/object/{BUCKET}/{k}",
+                    headers={**head, "content-type": "application/json" if p.suffix == ".json" else "application/octet-stream", "cache-control": "public, max-age=31536000, immutable", "x-upsert": "true"},
+                    data=p.read_bytes(),
+                    timeout=120,
+                )
+            except requests.exceptions.RequestException as e:  # TLS resets and timeouts: wait, then a fresh connection
+                local.s = requests.Session()
+                time.sleep(1.5 * (attempt + 1))
+                last = str(e)
+                continue
             if resp.ok:
                 return k
-        raise RuntimeError(f"{k}: {resp.status_code} {resp.text[:200]}")
+            last = f"{resp.status_code} {resp.text[:200]}"
+            time.sleep(1.5 * (attempt + 1))
+        raise RuntimeError(f"{k}: {last}")
 
     done = 0
     with ThreadPoolExecutor(a.workers) as ex:

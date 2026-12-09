@@ -1,0 +1,3 @@
+# Written by pipeline/publish_release.py: the data release the site and the MCP server read.
+id: "2026-11-21"
+base: https://adfwdasdncmeyickzjmr.supabase.co/storage/v1/object/public/data

@@ -62,6 +62,15 @@ def main() -> None:
     files = sorted(p for p in (OUT / rel).rglob("*") if p.is_file() and (p.name.endswith(".json.gz") or p.suffix == ".pmtiles" or p.name == "index.json"))
     if a.tiles_from:  # boundaries don't change between releases: point at the earlier upload and save the storage
         files = [p for p in files if p.relative_to(OUT / rel).parts[0] != "tiles"]
+        # The site reads tiles/index.json from the release folder itself (which states and levels have shapes).
+        index = OUT / rel / "tiles" / "index.json"
+        if not index.exists():
+            src = OUT / a.tiles_from / "tiles" / "index.json"
+            if not src.exists():
+                sys.exit(f"{src} is missing: the release named by --tiles-from must be built here with its tiles.")
+            index.parent.mkdir(parents=True, exist_ok=True)
+            index.write_bytes(src.read_bytes())
+        files.append(index)
     local = threading.local()  # one session per thread: requests.Session is not thread-safe
 
     def put(p: Path) -> str:

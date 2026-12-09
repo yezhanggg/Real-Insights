@@ -1,3 +1,4 @@
 # Written by pipeline/publish_release.py: the data release the site and the MCP server read.
-id: "2026-12-08"
+id: "2026-12-09"
 base: https://adfwdasdncmeyickzjmr.supabase.co/storage/v1/object/public/data
+tiles: https://adfwdasdncmeyickzjmr.supabase.co/storage/v1/object/public/data/2026-12-08/tiles

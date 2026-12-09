@@ -42,6 +42,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("release", nargs="?")
     ap.add_argument("--workers", type=int, default=16)
+    ap.add_argument("--tiles-from", help="reuse the map tiles already published with this release instead of uploading them again")
     a = ap.parse_args()
     url, key = env("SUPABASE_URL").rstrip("/"), env("SUPABASE_SECRET_KEY")
     if not url or not key:
@@ -59,6 +60,8 @@ def main() -> None:
         sys.exit(f"Could not create the bucket: {r.status_code} {r.text[:200]}")
     # The data files, and the map tiles (pipeline/build_tiles.py) when they were built.
     files = sorted(p for p in (OUT / rel).rglob("*") if p.is_file() and (p.name.endswith(".json.gz") or p.suffix == ".pmtiles" or p.name == "index.json"))
+    if a.tiles_from:  # boundaries don't change between releases: point at the earlier upload and save the storage
+        files = [p for p in files if p.relative_to(OUT / rel).parts[0] != "tiles"]
     local = threading.local()  # one session per thread: requests.Session is not thread-safe
 
     def put(p: Path) -> str:
@@ -95,7 +98,7 @@ def main() -> None:
     base = f"{url}/storage/v1/object/public/{BUCKET}"
     (ROOT / "content" / "data-release.yaml").write_text(
         "# Written by pipeline/publish_release.py: the data release the site and the MCP server read.\n"
-        f"id: \"{rel}\"\nbase: {base}\n"
+        f"id: \"{rel}\"\nbase: {base}\n" + (f"tiles: {base}/{a.tiles_from}/tiles\n" if a.tiles_from else "")
     )
     print(f"published {rel} → {base}/{rel}/ and wrote content/data-release.yaml (commit it, then deploy)")
 

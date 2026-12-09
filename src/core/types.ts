@@ -40,7 +40,7 @@ export interface Catalog {
   sections: { id: string; title: string; partial?: boolean }[];
   fields: FieldDef[];
   methods: { id: string; title: string; approved: boolean; summary: string }[];
-  release: { id: string; base?: string } | null;
+  release: { id: string; base?: string; tiles?: string } | null;
 }
 
 // ------------------------------------------------------------------ data release files (written by pipeline/)

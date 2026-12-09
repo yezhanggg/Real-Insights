@@ -97,12 +97,12 @@ export function Frames({ data }: { data: Data }) {
     <group>
       {LAYER_KEYS.map((key, i) => (
         <group key={key} ref={(g) => void (levels.current[i] = g)}>
-          <Line points={rect} color={i === 6 ? data.meta.disagree.core : "#7b8088"} lineWidth={1} transparent opacity={0.75} />
+          <Line points={rect} color={i === 6 ? data.meta.disagree.core : "#a78bfa"} lineWidth={1} transparent opacity={0.75} />
         </group>
       ))}
       <group ref={leaders}>
         {corners.map(([x, z]) => (
-          <Line key={`${x}${z}`} points={[new THREE.Vector3(x, 0, z), new THREE.Vector3(x, 1, z)]} color="#7b8088" lineWidth={1} dashed dashSize={0.012} gapSize={0.008} transparent opacity={0.6} />
+          <Line key={`${x}${z}`} points={[new THREE.Vector3(x, 0, z), new THREE.Vector3(x, 1, z)]} color="#a78bfa" lineWidth={1} dashed dashSize={0.012} gapSize={0.008} transparent opacity={0.6} />
         ))}
       </group>
     </group>

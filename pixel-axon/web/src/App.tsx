@@ -77,8 +77,16 @@ export function App() {
   return (
     <div className="app">
       <header className="head">
-        <h1>Pixel Axon</h1>
-        <p>One square kilometre of Pittsburgh, built from aerial-photo pixels lifted to their lidar height and pulled apart by land cover.</p>
+        <a className="brand" href="/" aria-label="Vision REAL home">
+          Vision <span>REAL</span>
+        </a>
+        <div className="head-text">
+          <h1>Pixel Axon</h1>
+          <p>One square kilometre of Pittsburgh, built from aerial-photo pixels lifted to their lidar height and pulled apart by land cover.</p>
+        </div>
+        <a className="back" href="/">
+          ← Back to site
+        </a>
       </header>
       <main className="stage">
         {data ? <Scene data={data} /> : null}

@@ -60,7 +60,14 @@ export function About({ data, model, initial, onClose }: { data: Data; model: Mo
 }
 
 // the renders' tab names; any other key in model.json is shown too, capitalised
-const RENDER_NAMES: Record<string, string> = { assembled: "Assembled", exploded: "Exploded", section: "Section", cityhall: "City Hall" };
+const RENDER_NAMES: Record<string, string> = {
+  aerial: "Aerial",
+  assembled: "Assembled",
+  exploded: "Exploded",
+  section: "Section",
+  cityhall: "City Hall",
+  drawing: "Drawing",
+};
 const renderName = (k: string) => RENDER_NAMES[k] ?? k.charAt(0).toUpperCase() + k.slice(1).replace(/[_-]+/g, " ");
 
 function ModelAbout({ model }: { model: ModelRef }) {
@@ -90,7 +97,11 @@ function ModelAbout({ model }: { model: ModelRef }) {
             ) : (
               <span />
             )}
-            <span>Rendered in Blender from the same files the viewer draws.</span>
+            <span>
+              {info.renders?.drawing && cur[0] !== "drawing"
+                ? "Rendered in Blender from the same files the viewer draws, with the City's 2025 aerial photo on roofs and ground. Facades are inferred from each building's use, age and height."
+                : "Rendered in Blender from the same files the viewer draws."}
+            </span>
           </figcaption>
         </figure>
       )}

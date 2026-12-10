@@ -11,7 +11,10 @@ Each City of Philadelphia footprint (L&I, current) gets a roof from the 0.5 m li
    level below, so the stack is a set of nested prisms: towers on podiums, setbacks, penthouses.
 3. Each level is vectorised, simplified (0.45 m), snapped to the footprint where it is within 0.75 m
    of it, and extruded from the top of the level below to its own top. Flat levels get a flat cap at
-   their median height; sloped levels get a cap that follows the smoothed lidar surface on a 2 m mesh.
+   their median height; sloped levels get a cap that follows the smoothed lidar surface on a 1.5 m mesh.
+   A level only counts as sloped if it keeps its slope through a 3 m grey opening (rooftop plant on a
+   flat roof does not); its cap then follows a 1.5 m opening, and a level that loses its slope sits at the
+   median of its lower envelope.
 4. Newest source per building: if the lidar is more than 40 % lower than the City's recorded height (a
    building finished after the flight), OSM building parts with heights are used, else the City
    footprint is extruded to the City's height.
@@ -54,6 +57,10 @@ SPIRE_STEP = 2.5  # m, slices of what rises above the highest roof
 NOISE_GAP = 15.0  # m: a small top level this far above the one below is dropped
 NOISE_AREA = 60.0  # m²
 MIN_EXPOSED = 6.0  # m²
+ENV_TEST = 3.0  # m: radius of the opening that tells a sloped roof from plant on a flat one
+ENV_SLOPE = 0.12  # a level stays sloped if its opened surface's median slope is above this...
+ENV_FLAT = 0.38  # ...and less than this share of it is flat (slope < 0.08)
+ENV_CAP = 1.5  # m: radius of the opening a sloped cap is built from (vents and finials off, ridges kept)
 DEBUG = False
 
 
@@ -224,7 +231,25 @@ def roof_of(fp_geom, roof: np.ndarray, valid: np.ndarray, grid, r0: int, c0: int
         sl = slope[inner]
         sloped = bool((p90 - p10) > SLOPE_SPREAD and inner.sum() * px >= 10 and len(sl)
                       and 0.15 < np.median(sl) < 2.5 and np.mean((sl > 0.12) & (sl < 3.0)) > 0.6)
-        out.append({"mask": m, "exposed": exposed, "top": top, "p10": float(p10), "p90": float(p90), "sloped": sloped})
+        env = None
+        if sloped:
+            # Rooftop plant (fans, cooling towers, bulkheads) on a flat roof also reads as slope. The roof is the
+            # lower envelope: an opening narrower plant does not survive. A real pitched roof, dome or mansard
+            # keeps its slope through it; a flat roof with plant comes out mostly flat.
+            e3 = smooth_fill(lower_envelope(hf, exposed, ENV_TEST / res), exposed)
+            gy3, gx3 = np.gradient(e3, res)
+            s3 = np.hypot(gx3, gy3)
+            inn = ndimage.binary_erosion(exposed, np.ones((5, 5), bool))
+            inn = inn if inn.sum() >= 10 else exposed
+            if np.median(s3[inn]) > ENV_SLOPE and np.mean(s3[inn] < 0.08) < ENV_FLAT:
+                env = smooth_fill(lower_envelope(hf, exposed, ENV_CAP / res), exposed)
+            else:
+                sloped = False
+                ev = e3[own] if own.sum() >= 3 else e3[exposed]
+                top = float(min(max(float(np.median(ev)), lows[k]), hi - 0.1))
+                if k == 0:
+                    top = max(top, 2.0)
+        out.append({"mask": m, "exposed": exposed, "top": top, "p10": float(p10), "p90": float(p90), "sloped": sloped, "env": env})
     # merge levels that do not rise enough above the one below
     merged = [out[0]]
     for lv in out[1:]:
@@ -253,15 +278,36 @@ def level_polys(fp_geom, info, tr):
     return polys
 
 
+def lower_envelope(hf: np.ndarray, region: np.ndarray, r_px: float) -> np.ndarray:
+    """Grey opening of hf inside region with a disk of radius r_px: what stands up narrower than the disk goes."""
+    r = max(1, int(round(r_px)))
+    yy, xx = np.ogrid[-r:r + 1, -r:r + 1]
+    fp = xx * xx + yy * yy <= r * r
+    big = float(np.nanmax(hf)) + 100.0
+    e = ndimage.grey_erosion(np.where(region, hf, big), footprint=fp)
+    o = ndimage.grey_dilation(np.where(region, e, -big), footprint=fp)
+    return np.where(region, o, np.nan)
+
+
+def smooth_fill(a: np.ndarray, region: np.ndarray, sigma: float = 1.0) -> np.ndarray:
+    """a inside region, inpainted outward from it (nearest), blurred."""
+    idx = ndimage.distance_transform_edt(~region, return_distances=False, return_indices=True)
+    return ndimage.gaussian_filter(np.nan_to_num(a[tuple(idx)]), sigma)
+
+
 def cap_surface(info, k, tr, base):
-    """A smooth height function for a sloped level: the level's exposed pixels, inpainted outward, blurred."""
+    """A smooth height function for a sloped level: its lower envelope (or the level's exposed pixels),
+    inpainted outward, blurred."""
     lv = info["levels"][k]
     hf = info["hf"]
     m = lv["exposed"] & np.isfinite(hf)
     if m.sum() < 4:
         return None
-    idx = ndimage.distance_transform_edt(~m, return_distances=False, return_indices=True)
-    s = ndimage.gaussian_filter(hf[tuple(idx)], 1.0)
+    if lv.get("env") is not None:
+        s = lv["env"]
+    else:
+        idx = ndimage.distance_transform_edt(~m, return_distances=False, return_indices=True)
+        s = ndimage.gaussian_filter(hf[tuple(idx)], 1.0)
     inv = ~tr
 
     def f(x, y):

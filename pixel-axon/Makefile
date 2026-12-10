@@ -10,7 +10,10 @@
 # make hero         render the Blender still to blender/renders/hero.png and export the glTFs
 # make model3d      the open-data 3D model of the box (Center City): fetch, lidar, layers, glTF packing,
 #                   into web/public/data/<site>/model/ (see README, "3D model")
-# make model3d-render  Blender renders of the 3D model (renders/*.jpg) and docs/center-city-model.jpg
+# make model3d-render  Blender renders of the 3D model in the drawing look (renders/*.jpg)
+# make model3d-render-real  the real look (the City's aerial photo, facades, leafy trees, sky): 3600 px masters in
+#                   data/<site>/model3d/renders/, 2400 px copies in renders/real-*.jpg, docs/center-city-{model,aerial}.jpg
+# make model3d-anim the real look's explode animation (data/<site>/model3d/renders/real-explode.mp4)
 PY ?= .venv/bin/python
 MPY ?= .venv-model/bin/python
 BPY ?= .venv-blender/bin/python
@@ -20,8 +23,9 @@ export SITE
 BLENDER ?= /Applications/Blender.app/Contents/MacOS/Blender
 MODEL_SITE ?= center-city
 MODEL_OUT = web/public/data/$(MODEL_SITE)/model
+MODEL_MASTERS = data/$(MODEL_SITE)/model3d/renders
 
-.PHONY: data real sites grid model-env web dev hero preview model3d model3d-fetch model3d-layers model3d-pack model3d-render model3d-anim
+.PHONY: data real sites grid model-env web dev hero preview model3d model3d-fetch model3d-layers model3d-ortho model3d-pack model3d-render model3d-render-real model3d-anim
 
 grid:
 	$(PY) prep/01_site.py
@@ -60,7 +64,7 @@ hero:
 	$(BPY) blender/build_scene.py --npz data/$(or $(SITE),mt-washington)/out/voxels_06.npz --stride 3 --render blender/renders/hero.png --export blender/export   # 1.8 m dots, as in the viewer
 
 # ---------------------------------------------------------------- 3D model (model3d/, blender/city_model.py)
-model3d: model3d-fetch model3d-layers model3d-pack
+model3d: model3d-fetch model3d-layers model3d-ortho model3d-pack
 
 model3d-fetch:
 	SITE=$(MODEL_SITE) $(PY) model3d/fetch.py
@@ -74,6 +78,9 @@ model3d-layers:
 	SITE=$(MODEL_SITE) $(PY) model3d/parcels.py
 	SITE=$(MODEL_SITE) $(PY) model3d/transit.py
 
+model3d-ortho:
+	SITE=$(MODEL_SITE) $(PY) model3d/ortho.py
+
 model3d-pack:
 	cd model3d && npm install --no-audit --no-fund && node pack.mjs ../data/$(MODEL_SITE)/model3d ../$(MODEL_OUT)
 	SITE=$(MODEL_SITE) $(PY) model3d/manifest.py
@@ -82,7 +89,14 @@ model3d-render:
 	for v in assembled exploded section; do \
 	  SITE=$(MODEL_SITE) $(BLENDER) -b -P blender/city_model.py -- --view $$v --render $(MODEL_OUT)/renders/$$v.jpg || exit 1; done
 	SITE=$(MODEL_SITE) $(BLENDER) -b -P blender/city_model.py -- --view cityhall --no-lines --render $(MODEL_OUT)/renders/cityhall.jpg
-	cp $(MODEL_OUT)/renders/exploded.jpg docs/center-city-model.jpg
+
+model3d-render-real:
+	for v in aerial assembled exploded section cityhall; do \
+	  SITE=$(MODEL_SITE) $(BLENDER) -b -P blender/city_model.py -- --look real --view $$v --res 3600 2400 --samples 160 --quality 95 \
+	    --render $(MODEL_MASTERS)/real-$$v.jpg --web $(MODEL_OUT)/renders/real-$$v.jpg || exit 1; done
+	cp $(MODEL_OUT)/renders/real-exploded.jpg docs/center-city-model.jpg
+	cp $(MODEL_OUT)/renders/real-aerial.jpg docs/center-city-aerial.jpg
 
 model3d-anim:
-	SITE=$(MODEL_SITE) $(BLENDER) -b -P blender/city_model.py -- --view exploded --anim $(MODEL_OUT)/renders/explode.mp4 --res 1280 854 --samples 24
+	SITE=$(MODEL_SITE) $(BLENDER) -b -P blender/city_model.py -- --look real --view exploded --anim $(MODEL_MASTERS)/real-explode.mp4 \
+	  --res 1920 1280 --samples 36 --fps 30 --seconds 8

@@ -4,7 +4,11 @@
 
 model.json follows the contract the viewer is built against: site, crs, origin_xy (the box centre, the
 local origin), ground_min_m, size_m, max_height_m, layers bottom to top (id, label, file, color, count,
-source), renders and credits. A few extra keys (axes, explode, detail per layer) are additive.
+source), renders and credits. A few extra keys (axes, explode, detail per layer, poster) are additive.
+
+renders: the real look's renders (make model3d-render-real) when all of them are in <out>/renders, with the
+drawing look's exploded view as "drawing"; otherwise the drawing look's. poster (shown while the model loads,
+which is drawn in the drawing look) is always the drawing look's assembled view.
 """
 
 from __future__ import annotations
@@ -21,6 +25,21 @@ from common import CX, CY, SIZE, WEB, WORK  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import config  # noqa: E402
+
+
+REAL_RENDERS = [("aerial", "real-aerial.jpg"), ("assembled", "real-assembled.jpg"), ("exploded", "real-exploded.jpg"),
+                ("section", "real-section.jpg"), ("cityhall", "real-cityhall.jpg")]
+DRAWING_RENDERS = [("assembled", "assembled.jpg"), ("exploded", "exploded.jpg"), ("section", "section.jpg"),
+                   ("cityhall", "cityhall.jpg")]
+
+
+def renders_in(out: Path) -> dict:
+    rd = out / "renders"
+    if all((rd / f).exists() for _, f in REAL_RENDERS):
+        r = {k: f"renders/{f}" for k, f in REAL_RENDERS}
+        r["drawing"] = "renders/exploded.jpg"
+        return r
+    return {k: f"renders/{f}" for k, f in DRAWING_RENDERS}
 
 
 def load(name: str) -> dict:
@@ -103,8 +122,8 @@ def main() -> None:
         "size_m": int(round(SIZE)),
         "max_height_m": bst.get("max_height_m"),
         "layers": layers,
-        "renders": {"assembled": "renders/assembled.jpg", "exploded": "renders/exploded.jpg", "section": "renders/section.jpg",
-                    "cityhall": "renders/cityhall.jpg"},
+        "renders": renders_in(out),
+        "poster": "renders/assembled.jpg",
         "axes": "glTF Y-up, +X east, -Z north, metres; origin = box centre (origin_xy in crs); "
                 "y = 0 at ground_min_m (NAVD88 metres)",
         "explode": {"order": [ly["id"] for ly in layers], "gap_m": 75},
@@ -117,6 +136,8 @@ def main() -> None:
             "Trees: Philadelphia Parks & Recreation tree inventory (2026 snapshot), City of Philadelphia open data terms",
             "Underground transit, some building names and levels: © OpenStreetMap contributors, ODbL 1.0 (transit.glb and the OSM-derived fields are available under the ODbL)",
             "Photo: USDA NAIP 2022 (2022-05-10), public domain, via Microsoft Planetary Computer",
+            "Roofs and ground in the real-look renders: City of Philadelphia aerial imagery 2025 (3 in, true ortho), via PASDA "
+            "(tiles mirrored on Source Cooperative), City of Philadelphia open data terms",
             "Land cover: Pixel Axon CNN 2022 (Ye Zhang's MUSA lot model ensemble on NAIP 2022)",
             "Model, Blender renders and Vision REAL look: Ye Zhang, 2026. Render fonts: Space Grotesk and DM Sans (SIL Open Font License)",
         ],

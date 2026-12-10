@@ -236,7 +236,9 @@ make hero    # blender/renders/hero.png + blender/export/base.glb, frames.glb
 
 ## 3D model (Center City)
 
-![The Center City model exploded: transit, ground, land cover, parcels, trees and buildings](docs/center-city-model.jpg)
+![The Center City model in the real look, from the south-east: lidar roofs on City footprints, the City's 2025 aerial photo on roofs and ground, facades from each building's data, leafy trees](docs/center-city-aerial.jpg)
+
+![The Center City model exploded, real look: transit, ground, land cover, parcels, trees and buildings](docs/center-city-model.jpg)
 
 A detailed 3D model of the same 999 m Center City box, built only from open data, in six layers that
 explode apart like the voxel axon: underground transit, ground (terrain, NAIP photo, streets and
@@ -245,8 +247,10 @@ packs them as glTF for the web; `blender/city_model.py` renders them.
 
 ```sh
 make model3d                 # fetch (about 1.2 GB of lidar, once), build every layer, pack into web/public/data/center-city/model/
-make model3d-render          # Blender stills: renders/{assembled,exploded,section,cityhall}.jpg, docs/center-city-model.jpg
-make model3d-anim            # optional, not rendered yet: renders/explode.mp4
+make model3d-render          # Blender stills, drawing look: renders/{assembled,exploded,section,cityhall}.jpg
+make model3d-render-real     # the real look: 3600 px masters in data/center-city/model3d/renders/, 2400 px renders/real-*.jpg,
+                             # docs/center-city-{model,aerial}.jpg (about 8 min a view on an M3 Pro)
+make model3d-anim            # the real look's explode animation: data/center-city/model3d/renders/real-explode.mp4
 ```
 
 `make model3d` runs, with `SITE=center-city` (`MODEL_SITE` in the Makefile):
@@ -258,6 +262,7 @@ make model3d-anim            # optional, not rendered yet: renders/explode.mp4
 | `model3d/align.py` | The shift that lines the lon/lat layers up with the lidar (0 m east, 1.0 m south here) and `ground_min` |
 | `model3d/buildings.py`, `ground.py`, `trees.py`, `parcels.py`, `transit.py` | One layer each: `<layer>_web.glb` (uncompressed), `<layer>.npz` for Blender, stats |
 | `model3d/pack.mjs` | glTF-Transform: weld and meshopt compression (16-bit positions, `_FEATURE_ID` kept exact) |
+| `model3d/ortho.py` | The City's 3-inch aerial photo over the box for the real look (see "Real look"): fetched, registered to the lidar, its sun found; `ortho_2025_raw.jpg`, `ortho_2025.jpg` (shadows lifted), `ortho.json` |
 | `model3d/manifest.py` | `model.json`, `buildings.json` and `trees.json` next to the `.glb` files |
 
 The lidar step needs `laspy` with `lazrs` (in `requirements.txt`); packing needs Node (`model3d/package.json`).
@@ -275,6 +280,7 @@ Blender 5.3 (`/Applications/Blender.app`, `BLENDER=` to change) renders; on a Ma
 | Trees | Philadelphia Parks & Recreation [tree inventory](https://services.arcgis.com/fLeGjb7u4uXqeF9q/arcgis/rest/services/ppr_tree_inventory_2026/FeatureServer/0) (species, trunk size) | 2026 snapshot | City open data terms |
 | Underground transit, building names and levels | OpenStreetMap through the [Overpass API](https://overpass-api.de): `railway=subway/tram/rail` with `tunnel`/`layer<0`, platforms, stations, `subway_entrance`, corridors at layer -1 | 2026-12-09 | © OpenStreetMap contributors, ODbL 1.0 |
 | Photo, land cover | NAIP 2022 and the CNN 2022 classes already in `data/<site>/grid/` | 2022-05-10 | Public domain; Pixel Axon |
+| Roofs and ground in the real-look renders | City of Philadelphia aerial imagery, 3 in (7.6 cm), true ortho, RGB: four half-mile tiles from PASDA's Imagery2025, read as Cloud-Optimized GeoTIFFs from the [Source Cooperative mirror](https://source.coop/nlebovits/phl-aerial-imagery) (only the blocks over the box) | 2025 (spring; the sun in the photo, found from its shadows: azimuth 182.5°, elevation 46.5°) | City of Philadelphia open data terms |
 
 Looked at and not used:
 
@@ -295,7 +301,7 @@ Local frame (as in the web files): metres, origin at the box centre (`origin_xy`
 +X east, -Z north; y = 0 at the box's lowest lidar ground (`ground_min_m`, NAVD88). The open vector data
 (lon/lat) is shifted 1.0 m south onto the lidar by `align.py` (footprint/lidar overlap 0.743 to 0.758).
 
-- **Buildings** (907, `buildings.glb` 3.3 MB, 914,000 triangles): each City footprint gets a roof from the 2024 lidar inside it.
+- **Buildings** (907, `buildings.glb` 2.6 MB, 745,000 triangles): each City footprint gets a roof from the 2024 lidar inside it.
   - The surface is the third-highest return of each 0.5 m cell, after dropping returns that float more
     than 8 m above the next one down (haze, birds: 200,000 cells had some, up to 120 m over Comcast Center).
   - Levels: the footprint's roof heights are split where they jump by more than 0.6 m, leaving out pixels
@@ -304,8 +310,15 @@ Local frame (as in the web files): metres, origin at the box centre (`origin_xy`
     simplified (0.35 m), snapped to the footprint within 0.75 m, so a building is a stack of nested prisms: podiums, setbacks,
     penthouses. What rises above the highest roof (spires, City Hall's tower and statue) is cut in
     2.5 m slices; a small part more than 15 m above the rest is dropped as stray returns.
-  - Pitched roofs, domes and crowns (a level whose surface slopes, not one with plant on it) get a cap
-    that follows the smoothed lidar on a 1.5 m mesh instead of a flat top.
+  - Pitched roofs, domes and crowns get a cap that follows the lidar on a 1.5 m mesh instead of a flat top.
+    Rooftop plant (fans, cooling towers, bulkheads) on a flat roof also reads as slope, so a level only
+    counts as sloped if it keeps its slope through a 3 m grey opening (the lower envelope, which plant
+    narrower than 6 m does not survive): median slope above 0.12 and less than 38 % of it flat. That keeps
+    St Mark's, Holy Trinity, the Academy of Music, City Hall's mansards and the Ritz-Carlton's dome (113
+    sloped levels) and flattens the Wanamaker Building, 1701 Market, the Packard Building and the rest of
+    the 608 levels the slope test alone picked (whose plant had been smoothed into lumps). A flattened
+    level sits at the median of its lower envelope; a sloped cap follows a 1.5 m opening of the lidar, so
+    vents and finials go and ridges stay. The plant still shows, in the photo, in the real-look renders.
   - Newest source per building: the lidar (2024-25) is newer than every building in the box, so all but
     three use it. Where OSM says a building is more than 1.6 times taller than the lidar sees, OSM building
     parts with heights (or the OSM height) are used instead (`source: "osm"`); with the 2015 lidar this
@@ -347,6 +360,39 @@ written by `buildings.py` as `buildings_edges.npz` and drawn as thin tubes; Free
 transparent and the render is put on a white page. The City Hall close-up is drawn without linework. The section cuts every mesh along Market Street (`bmesh` bisect; north of the cut
 stays) and shows the cut faces as a violet poche, with a 26 m block of earth under the ground. The
 tunnels sit inside that block and show only where they cross the cut; the exploded view shows them whole.
+Views also include `aerial` (the whole box in perspective from the south-east, framed to fit) and `--cam X Y Z TX TY TZ LENS`
+(any perspective camera). `--anim` renders transparent PNG frames and has ffmpeg put them on a white page (H.264);
+in an animation the land cover, parcels, transit, labels and frames show only once the layers have parted.
+
+### Real look
+
+`--look real` (`blender/real_look.py`) renders the same layers as a photograph would show them:
+
+- **Roofs and ground**: the City's 2025 3-inch aerial photo (`model3d/ortho.py`), projected straight down at
+  12.5 cm (8000 px over the box). It is a true ortho, so roofs sit on their footprints; registered to the lidar
+  by correlating the photo's edges with the lidar surface's (0.15 m north). Every roof shows its real plant,
+  skylights and gravel and every street its markings, crossings, bus lanes and cars.
+- **Light**: a physical sky (multiple scattering, hazed towards the horizon as city air is) and a sun from the
+  direction the photo was lit from, found by matching the lidar's building shadows to the photo's dark pixels
+  (azimuth 182.5°, elevation 46.5°); the sun-to-sky ratio (3.1) is measured on the photo's shadow edges. The
+  photo already holds the buildings' real shadows, so the sun that lights roofs and ground (light linking) is
+  cast only by the leafy trees, which the April photo shows bare; a second, identical sun lights everything
+  else with every shadow. Both fall in the same place. (`ortho.py` also writes the photo with its shadows
+  lifted, `ortho_2025.jpg`, used when `--sun AZ EL` asks for another sun.)
+- **Facades**: a procedural shader driven by `buildings.json`. Each wall is laid out in floors (from the stories
+  and height where they agree, else by use) and bays, centred on the wall, measured from the building's
+  ground: punched windows with frames, recesses, interiors and blinds that vary window by window, coated
+  glass that reflects the sky; storefronts on the ground floor of shops, offices, banks and hotels; ribbon
+  windows, glass curtain walls with mullions and spandrels, open garage decks; brick, limestone, granite and
+  concrete with coursing, cornices and weathering. The style comes from use, year built and height (pre-war
+  brick and limestone, 1980s granite towers, post-2000 glass, a few towers by name). **It is an inference from
+  those fields, not a survey of each facade**: windows, materials and colours are plausible, not recorded.
+- **Trees**: every tree of the trees layer (inventory and lidar crowns) as one of 14 leafy trees (trunk, branches,
+  about 5,000 leaves in clumps), sized to its lidar height and crown, turned at random.
+- **Colour**: Khronos PBR Neutral (base colours stay true), exposure set so a white roof in full sun sits just
+  under white, then a gentle S-curve. The diagram layers (land cover, parcels, leaders, labels, the violet
+  poche) are drawn flat in their own colours, compensated for the view transform.
+- Buildings are shaded smooth below 32° (domes and pitched roofs), sharp above (corners).
 
 ## Credits
 

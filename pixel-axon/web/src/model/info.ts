@@ -24,7 +24,8 @@ export type ModelInfo = {
   size_m: number;
   max_height_m: number;
   layers: ModelLayerInfo[];
-  renders?: Record<string, string | undefined>; // assembled, exploded, section and any more (cityhall, ...)
+  renders?: Record<string, string | undefined>; // assembled, exploded, section and any more (aerial, cityhall, drawing, ...)
+  poster?: string; // shown while the model loads (the drawing look, like the live model)
   explode?: { gap_m?: number };
   credits?: string[];
 };

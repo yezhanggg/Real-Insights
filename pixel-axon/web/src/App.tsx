@@ -267,7 +267,8 @@ export function App() {
       ? `${fmt(buildings)} buildings in ${modelRef!.info.layers.length} layers`
       : `${modelRef!.info.layers.length} model layers`
     : voxelCount;
-  const poster = modelRef?.info.renders?.assembled ? assetUrl(modelRef, modelRef.info.renders.assembled) : null;
+  const posterFile = modelRef ? (modelRef.info.poster ?? modelRef.info.renders?.assembled) : undefined;
+  const poster = modelRef && posterFile ? assetUrl(modelRef, posterFile) : null;
   const loadingModel = modelLoad != null && mode === "model";
   return (
     <div className="app">

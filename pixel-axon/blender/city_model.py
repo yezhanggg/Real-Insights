@@ -1,8 +1,9 @@
 """The Center City 3D model in Blender: open-data layers, one Explode control, the Vision REAL look.
 
     /Applications/Blender.app/Contents/MacOS/Blender -b -P blender/city_model.py -- \\
-        [--view assembled|exploded|section|cityhall|plan] [--explode 0..1] [--render out.jpg] \\
-        [--res 2400 1600] [--samples 96] [--save scene.blend] [--anim out.mp4 --seconds 8]
+        [--look drawing|real] [--view assembled|exploded|section|cityhall|plan|aerial] [--explode 0..1] \\
+        [--render out.jpg [--quality 90] [--web small.jpg]] [--res 2400 1600] [--samples 96] [--save scene.blend] \\
+        [--anim out.mp4 --seconds 8 --fps 24] [--cam X Y Z TX TY TZ LENS] [--sun AZ EL] [--ev 0]
 
 Reads the layers that model3d/*.py wrote to data/<site>/model3d/ (npz: plain arrays, fast to build).
 Bottom to top: transit, ground, landcover, parcels, trees, buildings. Each layer hangs from an empty
@@ -13,7 +14,10 @@ corners, as in the voxel axon.
 Look: white and clean, architectural clay buildings with soft shadows and ambient occlusion from the
 sky, violet (#7c3aed) linework (building outlines and corners drawn as thin curves, parcel lines, leaders) and a violet
 transit layer. --view section cuts the model along Market Street and fills the cut with a solid
-poche; --view cityhall is a close perspective of City Hall.
+poche; --view cityhall is a close perspective of City Hall; --view aerial the whole box in perspective.
+
+--look real (real_look.py): the City's aerial photo on roofs and ground, facades from each building's data,
+leafy trees, a physical sky and the photo's own sun; the diagram layers keep their drawing colours.
 """
 
 from __future__ import annotations
@@ -30,6 +34,7 @@ import numpy as np
 from mathutils import Vector
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # real_look.py
 SITE = os.environ.get("SITE", "center-city")
 WORK = ROOT / "data" / SITE / "model3d"
 FONTS = ROOT / "data" / SITE / "model-raw" / "fonts"
@@ -49,18 +54,28 @@ GAP = 75.0  # m between layer bases at explode = 1
 def args() -> argparse.Namespace:
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     ap = argparse.ArgumentParser()
-    ap.add_argument("--view", default="assembled", choices=["assembled", "exploded", "section", "cityhall", "plan"])
+    ap.add_argument("--view", default="assembled", choices=["assembled", "exploded", "section", "cityhall", "plan", "aerial"])
     ap.add_argument("--explode", type=float, default=None)
     ap.add_argument("--render", default=None)
     ap.add_argument("--res", type=int, nargs=2, default=[2400, 1600])
     ap.add_argument("--samples", type=int, default=96)
     ap.add_argument("--save", default=None)
     ap.add_argument("--anim", default=None, help="explode animation (mp4)")
+    ap.add_argument("--quality", type=int, default=90, help="JPEG quality of --render")
+    ap.add_argument("--web", default=None, help="also write a smaller copy of --render here (--web-width wide)")
+    ap.add_argument("--web-width", type=int, default=2400)
     ap.add_argument("--seconds", type=float, default=8.0)
     ap.add_argument("--fps", type=int, default=24)
     ap.add_argument("--no-lines", action="store_true")
     ap.add_argument("--no-labels", action="store_true")
     ap.add_argument("--engine", default="CYCLES", choices=["CYCLES", "BLENDER_EEVEE"])
+    ap.add_argument("--look", default="drawing", choices=["drawing", "real"],
+                    help="drawing: white clay and violet linework; real: the aerial photo, facades, leafy trees, sky (real_look.py)")
+    ap.add_argument("--cam", type=float, nargs=7, default=None, metavar=("X", "Y", "Z", "TX", "TY", "TZ", "LENS"),
+                    help="a perspective camera at X Y Z (m, local frame) looking at TX TY TZ, LENS mm (overrides --view's camera)")
+    ap.add_argument("--ev", type=float, default=0.0, help="real look: exposure above the photo's own (stops)")
+    ap.add_argument("--sun", type=float, nargs=2, default=None, metavar=("AZ", "EL"),
+                    help="real look: sun azimuth and elevation (deg); default: the photo's own (ortho.json)")
     return ap.parse_args(argv)
 
 
@@ -74,7 +89,7 @@ def lin(hex_color: str) -> tuple[float, float, float]:
 SECTION: dict = {"on": False, "n": 0.0}
 
 
-def section_mix(m: bpy.types.Material, out_socket, poche: str = "#3b2a63"):
+def section_mix(m: bpy.types.Material, out_socket, poche="#3b2a63"):
     """Wrap a material's surface: beyond the section plane it is transparent, and backfaces seen
     through the cut are a flat poche colour, so the cut reads solid."""
     if not SECTION["on"]:
@@ -88,7 +103,10 @@ def section_mix(m: bpy.types.Material, out_socket, poche: str = "#3b2a63"):
     L.new(sep.outputs["Y"], cmp.inputs[0])
     cmp.inputs[1].default_value = SECTION["n"]
     poche_s = N.new("ShaderNodeEmission")
-    poche_s.inputs["Color"].default_value = (*lin(poche), 1)
+    if isinstance(poche, str):
+        poche_s.inputs["Color"].default_value = (*lin(poche), 1)
+    else:  # a colour socket of the material itself (the soil's strata)
+        L.new(poche, poche_s.inputs["Color"])
     poche_s.inputs["Strength"].default_value = 1.0
     back = N.new("ShaderNodeMixShader")
     L.new(geo.outputs["Backfacing"], back.inputs[0])
@@ -100,6 +118,19 @@ def section_mix(m: bpy.types.Material, out_socket, poche: str = "#3b2a63"):
     L.new(back.outputs[0], cut.inputs[1])
     L.new(tr.outputs[0], cut.inputs[2])
     return cut.outputs[0]
+
+
+def wrap_section(m: bpy.types.Material, poche="#3b2a63") -> None:
+    """section_mix around a finished material's surface (the real look's materials are built elsewhere)."""
+    if not SECTION["on"]:
+        return
+    out = m.node_tree.nodes["Material Output"]
+    if not out.inputs["Surface"].links:
+        return
+    link = out.inputs["Surface"].links[0]
+    src = link.from_socket
+    m.node_tree.links.remove(link)
+    m.node_tree.links.new(section_mix(m, src, poche), out.inputs["Surface"])
 
 
 def principled(name: str, hex_color: str, rough: float = 0.8, alpha: float = 1.0, emission: float = 0.0,
@@ -149,6 +180,31 @@ def principled(name: str, hex_color: str, rough: float = 0.8, alpha: float = 1.0
         b.inputs["Alpha"].default_value = alpha
     out = N["Material Output"]
     L.new(section_mix(m, surf, poche), out.inputs["Surface"])
+    return m
+
+
+def flat_image(name: str, image: Path, strength: float = 1.0, wash: float = 0.0):
+    """An image shown as it is (emission, nearest filtering): for diagram layers in the real look."""
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    N, L = m.node_tree.nodes, m.node_tree.links
+    N.remove(N["Principled BSDF"])
+    tex = N.new("ShaderNodeTexImage")
+    tex.image = bpy.data.images.load(str(image))
+    tex.interpolation = "Closest"
+    tex.extension = "EXTEND"
+    em = N.new("ShaderNodeEmission")
+    em.inputs["Strength"].default_value = strength
+    col = tex.outputs["Color"]
+    if wash:
+        mix = N.new("ShaderNodeMix")
+        mix.data_type = "RGBA"
+        mix.inputs["Factor"].default_value = wash
+        L.new(col, mix.inputs["A"])
+        mix.inputs["B"].default_value = (1, 1, 1, 1)
+        col = mix.outputs["Result"]
+    L.new(col, em.inputs["Color"])
+    L.new(section_mix(m, em.outputs[0]), N["Material Output"].inputs["Surface"])
     return m
 
 
@@ -386,6 +442,8 @@ def labels(coll, rot, empties: dict, size: float, mat_num, mat_txt):
 # ---------------------------------------------------------------- scene
 def setup_render(a, sc):
     sc.render.engine = a.engine
+    if a.look == "real":
+        return setup_render_real(a, sc)
     if a.engine == "CYCLES":
         try:
             prefs = bpy.context.preferences.addons["cycles"].preferences
@@ -409,6 +467,41 @@ def setup_render(a, sc):
     sc.render.film_transparent = True  # composited on a white page after the render
 
 
+def setup_render_real(a, sc):
+    """Cycles on the GPU, enough bounces for glass and leaves, denoised; colours as the photo has them
+    (Khronos PBR Neutral keeps base colours true and only rolls off the highlights)."""
+    prefs = bpy.context.preferences.addons["cycles"].preferences
+    try:
+        prefs.compute_device_type = "METAL"
+        prefs.get_devices()
+        for dv in prefs.devices:
+            dv.use = dv.type != "CPU"
+        sc.cycles.device = "GPU"
+    except Exception as e:  # noqa: BLE001
+        print("GPU unavailable:", e)
+    c = sc.cycles
+    c.samples = a.samples
+    c.use_adaptive_sampling = True
+    c.adaptive_threshold = 0.006
+    c.use_denoising = True
+    c.denoising_use_gpu = True
+    c.denoising_prefilter = "ACCURATE"
+    c.denoising_quality = "HIGH"
+    c.max_bounces = 8
+    c.diffuse_bounces = 3
+    c.glossy_bounces = 4
+    c.transmission_bounces = 4
+    c.transparent_max_bounces = 24
+    c.sample_clamp_indirect = 6.0
+    c.use_light_tree = True
+    c.filter_width = 1.5
+    sc.render.resolution_x, sc.render.resolution_y = a.res
+    sc.render.resolution_percentage = 100
+    sc.render.film_transparent = True  # on a white page, like the drawing
+    sc.view_settings.view_transform = "Khronos PBR Neutral"
+    sc.view_settings.look = "None"
+
+
 def world(sc):
     w = bpy.data.worlds.new("world")
     w.use_nodes = True
@@ -427,17 +520,28 @@ def world(sc):
     sc.collection.objects.link(so)
 
 
-def camera(sc, view: str):
+def camera(sc, view: str, free=None):
     cd = bpy.data.cameras.new("camera")
     cam = bpy.data.objects.new("camera", cd)
     sc.collection.objects.link(cam)
     cd.clip_end = 20000
     cd.clip_start = 1
-    if view == "cityhall":
+    if free:
+        cd.type = "PERSP"
+        cd.lens = free[6]
+        cam.location = Vector(free[:3])
+        cam.rotation_euler = (Vector(free[3:6]) - cam.location).to_track_quat("-Z", "Y").to_euler()
+    elif view == "cityhall":
         cd.type = "PERSP"
         cd.lens = 38
         target = Vector((372, 112, 62))
         cam.location = Vector((600, -150, 175))
+        cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
+    elif view == "aerial":  # the whole box in perspective, as from a drone to the south-east
+        cd.type = "PERSP"
+        cd.lens = 35
+        target = Vector((-10, 30, 40))
+        cam.location = Vector((1010, -1080, 860))
         cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
     elif view == "plan":
         cd.type = "ORTHO"
@@ -465,6 +569,26 @@ def fit_ortho(cam, pts: np.ndarray, aspect: float, margin: float = 0.05):
     cam.location = Vector(centre - fwd * 6000)
 
 
+def fit_persp(cam, pts: np.ndarray, aspect: float, margin: float = 0.05, iters: int = 30):
+    """Keep the perspective camera's direction; move it along and across its view until pts (world, n x 3) fill
+    the frame with the same margin on the long side and sit centred."""
+    R = np.array(cam.rotation_euler.to_matrix())
+    right, up, fwd = R[:, 0], R[:, 1], -R[:, 2]
+    tan_h = (cam.data.sensor_width / 2) / cam.data.lens  # horizontal half-angle (sensor fit: auto, wide frame)
+    tan_v = tan_h / aspect
+    loc = np.array(cam.location, float)
+    for _ in range(iters):
+        d = pts - loc
+        z = d @ fwd
+        x, y = (d @ right) / z / tan_h, (d @ up) / z / tan_v
+        cx, cy = (x.max() + x.min()) / 2, (y.max() + y.min()) / 2
+        span = max(x.max() - x.min(), y.max() - y.min()) / 2
+        zc = float(np.median(z))
+        loc = loc + right * cx * zc * tan_h + up * cy * zc * tan_v  # centre
+        loc = loc - fwd * zc * (span / (1 - margin) - 1)  # scale to fit
+    cam.location = Vector(loc)
+
+
 def scene_points(objs, offsets: dict, sample: int = 40) -> np.ndarray:
     """World points of the layers at the current explode (vertices subsampled), for framing."""
     out = []
@@ -481,22 +605,50 @@ def scene_points(objs, offsets: dict, sample: int = 40) -> np.ndarray:
     return np.concatenate(out)
 
 
-def on_white(png: Path, out: Path, quality: int = 90) -> None:
-    """The transparent render on a white page, saved as JPEG (or PNG)."""
+# the real look's grade, in display space: a gentle S-curve (0.75 x + 0.25 smoothstep) and a little saturation;
+# the same points go to ffmpeg's curves filter for the animation
+GRADE_X = np.linspace(0.0, 1.0, 9)
+GRADE_Y = 0.75 * GRADE_X + 0.25 * (3 * GRADE_X ** 2 - 2 * GRADE_X ** 3)
+GRADE_SAT = 1.06
+
+
+def grade(lin_rgb: np.ndarray) -> np.ndarray:
+    """Linear RGB (n x 3) -> graded linear RGB."""
+    x = np.clip(lin_rgb, 0.0, 1.0)
+    d = np.where(x <= 0.0031308, x * 12.92, 1.055 * np.power(x, 1 / 2.4) - 0.055)
+    d = np.interp(d, GRADE_X, GRADE_Y)
+    lum = (d @ np.array([0.2126, 0.7152, 0.0722]))[:, None]
+    d = np.clip(lum + (d - lum) * GRADE_SAT, 0.0, 1.0)
+    return np.where(d <= 0.04045, d / 12.92, ((d + 0.055) / 1.055) ** 2.4).astype(np.float32)
+
+
+def on_white(png: Path, out: Path, quality: int = 90, web: Path | None = None, web_width: int = 2400, exact: bool = False) -> None:
+    """The transparent render on a white page, saved as JPEG (or PNG).
+    exact: composite in linear light and encode back to sRGB, so the page shows the render as Blender displayed it.
+    Without it (the drawing look, as its published renders were made) the linear values are written as if they were
+    sRGB, which darkens the midtones; kept so the drawing look's renders do not change."""
     img = bpy.data.images.load(str(png))
     w, h = img.size
     px = np.empty(w * h * 4, np.float32)
     img.pixels.foreach_get(px)
     px = px.reshape(-1, 4)
     a = px[:, 3:4]
+    if exact:
+        px[:, :3] = grade(px[:, :3])
     px[:, :3] = px[:, :3] * a + (1.0 - a)
     px[:, 3] = 1.0
-    res = bpy.data.images.new("page", w, h, alpha=False)
-    res.colorspace_settings.name = "sRGB"
+    res = bpy.data.images.new("page", w, h, alpha=False, float_buffer=exact)
+    if not exact:
+        res.colorspace_settings.name = "sRGB"
     res.pixels.foreach_set(px.ravel())
     res.filepath_raw = str(out)
     res.file_format = "JPEG" if out.suffix.lower() in (".jpg", ".jpeg") else "PNG"
     res.save(quality=quality)
+    if web is not None and w > web_width:  # rendered big, shown smaller: supersampled, so sharper
+        res.scale(web_width, int(round(h * web_width / w)))
+        res.filepath_raw = str(web)
+        res.file_format = "JPEG" if web.suffix.lower() in (".jpg", ".jpeg") else "PNG"
+        res.save(quality=88)
 
 
 def main() -> None:
@@ -511,6 +663,18 @@ def main() -> None:
     model = json.loads((WORK / "model_blender.json").read_text()) if (WORK / "model_blender.json").exists() else {}
     size = 999.0
 
+    real = a.look == "real"
+    if real:
+        import real_look as R
+
+        setup_render(a, sc)
+        ortho = json.loads((WORK / "ortho.json").read_text())
+        # the photo as flown, its real shadows and all, when the render's sun is the photo's own; the photo with its
+        # shadows lifted (model3d/ortho.py) when another sun is asked for
+        as_flown = a.sun is None and "file_raw" in ortho
+        photo = bpy.data.images.load(str(WORK / (ortho["file_raw"] if as_flown else ortho["file"])))
+        photo.colorspace_settings.name = "sRGB"
+        a.no_lines = True
     clay = principled("clay", "#f4f2ee", rough=0.72, ao=0.38)
     mats = {
         "building": clay,
@@ -528,11 +692,22 @@ def main() -> None:
         "entrance": principled("entrance", VIOLET, rough=0.6),
         "building-edge": emission_mat("building-edge", VIOLET, 1.0, alpha=0.55),
     }
+    if real:
+        mats.update({
+            "building": R.facade_material(),
+            "naip-2022": R.photo_material("photo-ground", photo, size),
+            "roadway": R.photo_material("photo-roadway", photo, size, rough=0.9, side_hex="#8d8a84"),
+            "sidewalk": R.photo_material("photo-sidewalk", photo, size, rough=0.88, side_hex="#b9b4aa"),
+            "ground-side": R.soil_material(),
+        })
+        roof_mat = R.photo_material("photo-roof", photo, size, rough=0.8)
+        mats["cnn-2022-classes"] = flat_image("landcover-flat", WORK / "landcover.png", wash=0.22)  # a diagram: unlit
     for name, col in (("Broad Street Line (SEPTA subway)", "#6d28d9"), ("Market-Frankford Line (SEPTA subway)", "#7c3aed"),
                       ("Subway-surface trolley tunnel (SEPTA)", "#8b5cf6"),
                       ("Regional Rail: Center City Commuter Connection (SEPTA)", "#a78bfa"), ("PATCO Speedline", "#5b21b6")):
         mats[f"tunnel {name}"] = principled(f"tunnel {name}", col, rough=0.55, alpha=0.62, emission=0.15)
 
+    photo_obs, tree_ob = [], None
     root = bpy.data.collections.new("CenterCity")
     sc.collection.children.link(root)
     empties, colls = {}, {}
@@ -541,7 +716,24 @@ def main() -> None:
         root.children.link(c)
         colls[lid] = c
         empties[lid] = driven_empty(f"layer_{lid}", k, c)
-        load_layer(lid, c, empties[lid], mats)
+        if real and lid == "trees":
+            tree_ob = R.build_trees(WORK / "trees.npz", WORK / "trees.json", c, empties[lid])
+            continue
+        if real and lid in ("landcover", "parcels", "transit") and e < 0.02:  # assembled: diagram layers lie under the photo
+            continue
+        obs = load_layer(lid, c, empties[lid], mats)
+        if real and lid == "buildings":
+            feats = json.loads((WORK / "buildings.json").read_text())
+            for ob in list(obs):
+                ob.data.shade_smooth()  # curved roofs smooth, corners sharp
+                ob.data.set_sharp_from_angle(angle=math.radians(32))
+                info = R.building_attributes(ob, feats)
+                ob.data.materials[1] = roof_mat
+                print(f"  facades: {info}")
+                roofs = R.split_roofs(ob)
+                photo_obs.append(roofs)
+        if real and lid == "ground":
+            photo_obs += [o for o in obs if o.data.materials and o.data.materials[0].name.startswith("photo-")]
         if lid == "buildings" and not a.no_lines:  # violet linework: roof outlines and corners
             load_layer(lid, c, empties[lid], mats, npz="buildings_edges")
 
@@ -556,7 +748,7 @@ def main() -> None:
         for c in soil.users_collection:
             c.objects.unlink(soil)
         colls["ground"].objects.link(soil)
-        soil.data.materials.append(principled("soil", "#efe9e1", rough=1.0, poche="#e9e3da"))
+        soil.data.materials.append(R.soil_material("earth") if real else principled("soil", "#efe9e1", rough=1.0, poche="#e9e3da"))
         soil["layer"] = "ground"
 
     if a.view == "section":  # cut the geometry itself: the shader cut alone needs too many transparent bounces
@@ -580,8 +772,33 @@ def main() -> None:
         leaders(deco, ink_v, -24.0, size)
         frames(deco, emission_mat("frame", VIOLET, 1.0, alpha=0.9), size, empties)
 
-    world(sc)
-    cam = camera(sc, a.view)
+    if real:
+        for m in [m for m in bpy.data.materials if m.get("real")]:
+            if m.get("poche_from_base"):  # cut earth shows its own strata
+                bsdf = m.node_tree.nodes["Principled BSDF"]
+                wrap_section(m, bsdf.inputs["Base Color"].links[0].from_socket)
+            else:
+                wrap_section(m, "#3b2a63")
+        sun_az, sun_el = a.sun if a.sun else (ortho["sun"]["azimuth_deg"], ortho["sun"]["elevation_deg"])
+        r = ortho["lift"]["ratio"]
+        full = R.sky_and_sun(sc, sun_az, sun_el, sun_over_sky=0.2126 * r[0] + 0.7152 * r[1] + 0.0722 * r[2])
+        if as_flown:  # tree shadows on the photo only when the trees stand on it
+            R.link_photo_sun(sc, bpy.data.objects[sc["sun_object"]], photo_obs, [tree_ob] if tree_ob and e < 0.02 else [])
+        sc.view_settings.exposure = math.log2(0.92 / full) + a.ev  # 0: a white roof in full sun sits just under white
+        # the drawing's own colours (violet linework, labels, the land cover) show as they are, whatever the exposure
+        k_em = 2.0 ** -sc.view_settings.exposure
+        for m in bpy.data.materials:
+            if not m.node_tree:
+                continue
+            for n in m.node_tree.nodes:
+                if n.bl_idname == "ShaderNodeEmission":
+                    n.inputs["Strength"].default_value *= k_em
+                    col = n.inputs["Color"]
+                    if not col.links:  # undo the view transform's toe and shoulder too
+                        col.default_value = (*R.pbr_neutral_inverse(tuple(col.default_value)[:3]), 1.0)
+    else:
+        world(sc)
+    cam = camera(sc, a.view, a.cam)
     aspect = a.res[0] / a.res[1]
     lab = []
     if e > 0.3 and not a.no_labels and a.view == "exploded":
@@ -602,6 +819,9 @@ def main() -> None:
             corners[:, 2] = np.minimum(corners[:, 2], 40.0)
             extra = [corners]
         fit_ortho(cam, np.concatenate([pts] + extra), aspect, margin=0.04)
+    if a.view == "aerial" and not a.cam:
+        pts = scene_points([o for c in colls.values() for o in c.objects if o.type == "MESH"], {}, sample=20)
+        fit_persp(cam, pts, aspect, margin=0.07)
     radius = LINE_RADIUS_PX * (cam.data.ortho_scale / a.res[0] if cam.data.type == "ORTHO" else 0.11 * 2400 / a.res[0])
     for ob in bpy.data.objects:
         mod = ob.modifiers.get("lines")
@@ -609,7 +829,19 @@ def main() -> None:
             for n in mod.node_group.nodes:
                 if n.bl_idname == "GeometryNodeSetCurveRadius":
                     n.inputs["Radius"].default_value = radius
-    setup_render(a, sc)
+    if a.anim:  # in an explode animation: the diagram layers, labels and frames only once the layers part
+        for ob in bpy.data.objects:
+            lid = ob.get("layer")
+            if (lid in ("landcover", "parcels", "transit") and ob.type == "MESH") or ob.name.startswith(("label_", "frame_")):
+                fc = ob.driver_add("hide_render")
+                v = fc.driver.variables.new()
+                v.name = "ex"
+                v.targets[0].id_type = "SCENE"
+                v.targets[0].id = sc
+                v.targets[0].data_path = '["explode"]'
+                fc.driver.expression = "ex < 0.04" if lid else "ex < 0.45"
+    if not real:
+        setup_render(a, sc)
 
     if a.save:
         bpy.ops.wm.save_as_mainfile(filepath=str(Path(a.save).resolve()))
@@ -621,9 +853,12 @@ def main() -> None:
         sc.render.image_settings.color_mode = "RGBA"
         sc.render.filepath = str(png)
         bpy.ops.render.render(write_still=True)
-        on_white(png, out)
+        web = Path(a.web).resolve() if a.web else None
+        if web:
+            web.parent.mkdir(parents=True, exist_ok=True)
+        on_white(png, out, a.quality, web, a.web_width, exact=real)
         png.unlink()
-        print("rendered", out)
+        print("rendered", out, f"and {web}" if web else "")
     if a.anim:
         n = int(a.seconds * a.fps)
         sc.frame_start, sc.frame_end = 1, n
@@ -631,13 +866,24 @@ def main() -> None:
         for f, v in ((1, 0.0), (int(n * 0.12), 0.0), (int(n * 0.5), 1.0), (int(n * 0.62), 1.0), (n, 0.0)):
             sc["explode"] = v
             sc.keyframe_insert('["explode"]', frame=f)
+        # transparent frames, then put on a white page and encoded by ffmpeg (H.264, every frame kept sharp)
         out = Path(a.anim).resolve()
-        sc.render.image_settings.file_format = "FFMPEG"
-        sc.render.ffmpeg.format = "MPEG4"
-        sc.render.ffmpeg.codec = "H264"
-        sc.render.ffmpeg.constant_rate_factor = "MEDIUM"
-        sc.render.filepath = str(out)
+        frame_dir = out.parent / f"{out.stem}_frames"
+        frame_dir.mkdir(parents=True, exist_ok=True)
+        sc.render.image_settings.file_format = "PNG"
+        sc.render.image_settings.color_mode = "RGBA"
+        sc.render.use_persistent_data = True
+        sc.render.filepath = str(frame_dir / "f_")
         bpy.ops.render.render(animation=True)
+        import subprocess
+
+        w, h = a.res
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", f"color=white:s={w}x{h}:r={a.fps}",
+                        "-framerate", str(a.fps), "-i", str(frame_dir / "f_%04d.png"),
+                        "-filter_complex", "[0][1]overlay=shortest=1" + (
+                            f",curves=all='{' '.join(f'{x:.4f}/{y:.4f}' for x, y in zip(GRADE_X, GRADE_Y))}',eq=saturation={GRADE_SAT}"
+                            if real else "") + ",format=yuv420p", "-c:v", "libx264", "-preset", "slow",
+                        "-crf", "16", "-movflags", "+faststart", str(out)], check=True)
         print("rendered", out)
 
 

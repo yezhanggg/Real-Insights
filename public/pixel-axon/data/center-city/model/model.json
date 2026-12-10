@@ -114,18 +114,21 @@
      "osm": 3,
      "city": 0
     },
-    "levels": 2758,
-    "triangles": 914064,
+    "levels": 2756,
+    "triangles": 745330,
     "feature_attribute": "_FEATURE_ID (uint16) = index into buildings.json"
    }
   }
  ],
  "renders": {
-  "assembled": "renders/assembled.jpg",
-  "exploded": "renders/exploded.jpg",
-  "section": "renders/section.jpg",
-  "cityhall": "renders/cityhall.jpg"
+  "aerial": "renders/real-aerial.jpg",
+  "assembled": "renders/real-assembled.jpg",
+  "exploded": "renders/real-exploded.jpg",
+  "section": "renders/real-section.jpg",
+  "cityhall": "renders/real-cityhall.jpg",
+  "drawing": "renders/exploded.jpg"
  },
+ "poster": "renders/assembled.jpg",
  "axes": "glTF Y-up, +X east, -Z north, metres; origin = box centre (origin_xy in crs); y = 0 at ground_min_m (NAVD88 metres)",
  "explode": {
   "order": [
@@ -150,6 +153,7 @@
   "Trees: Philadelphia Parks & Recreation tree inventory (2026 snapshot), City of Philadelphia open data terms",
   "Underground transit, some building names and levels: © OpenStreetMap contributors, ODbL 1.0 (transit.glb and the OSM-derived fields are available under the ODbL)",
   "Photo: USDA NAIP 2022 (2022-05-10), public domain, via Microsoft Planetary Computer",
+  "Roofs and ground in the real-look renders: City of Philadelphia aerial imagery 2025 (3 in, true ortho), via PASDA (tiles mirrored on Source Cooperative), City of Philadelphia open data terms",
   "Land cover: Pixel Axon CNN 2022 (Ye Zhang's MUSA lot model ensemble on NAIP 2022)",
   "Model, Blender renders and Vision REAL look: Ye Zhang, 2026. Render fonts: Space Grotesk and DM Sans (SIL Open Font License)"
  ]

@@ -6,6 +6,9 @@ model.json follows the contract the viewer is built against: site, crs, origin_x
 local origin), ground_min_m, size_m, max_height_m, layers bottom to top (id, label, file, color, count,
 source), renders and credits. A few extra keys (axes, explode, detail per layer, poster) are additive.
 
+real: the live viewer's real look: the aerial photo (a WebP copy) with where it lies and its sun, and facades.json
+(model3d/facade.py, run it first). Absent when the photo has not been made (model3d/ortho.py).
+
 renders: the real look's renders (make model3d-render-real) when all of them are in <out>/renders, with the
 drawing look's exploded view as "drawing"; otherwise the drawing look's. poster (shown while the model loads,
 which is drawn in the drawing look) is always the drawing look's assembled view.
@@ -40,6 +43,41 @@ def renders_in(out: Path) -> dict:
         r["drawing"] = "renders/exploded.jpg"
         return r
     return {k: f"renders/{f}" for k, f in DRAWING_RENDERS}
+
+
+def large_in(out: Path) -> dict:
+    """3600 px copies of the real renders (renders/large/, for the stage viewer, which zooms in), where present."""
+    return {k: f"renders/large/{f}" for k, f in REAL_RENDERS if (out / "renders" / "large" / f).exists()}
+
+
+def ids_in(out: Path) -> dict:
+    """The real renders' ID passes (renders/ids/, make model3d-ids): which building is at each pixel, where present."""
+    return {k: f"renders/ids/{Path(f).stem}.bin" for k, f in REAL_RENDERS
+            if (out / "renders" / "ids" / f"{Path(f).stem}.bin").exists()}
+
+
+PHOTO_PX = 4096  # the live viewer's copy of the aerial photo: 24 cm a pixel over the 1 km box
+
+
+def web_photo(out: Path, ortho: dict) -> dict | None:
+    """The real look in the live viewer: the City's aerial photo as flown (its own shadows, the April sun), downsized to
+    PHOTO_PX as WebP, and where it lies (bounds in the local frame, metres east and north of the box centre)."""
+    if not ortho:
+        return None
+    src = WORK / ortho.get("file_raw", ortho["file"])
+    if not src.exists():
+        return None
+    name = f"photo_{ortho['year']}.webp"
+    dst = out / name
+    if not dst.exists() or dst.stat().st_mtime < src.stat().st_mtime:
+        from PIL import Image  # noqa: PLC0415
+
+        Image.MAX_IMAGE_PIXELS = None
+        Image.open(src).convert("RGB").resize((PHOTO_PX, PHOTO_PX), Image.LANCZOS).save(dst, "WEBP", quality=82, method=6)
+    return {"photo": name, "px": PHOTO_PX, "bounds_local": ortho["bounds_local"], "as_flown": "file_raw" in ortho,
+            "flown": ortho.get("flown"), "sun": {k: ortho["sun"][k] for k in ("azimuth_deg", "elevation_deg")},
+            "source": ortho.get("source"), "licence": ortho.get("licence"),
+            "facades": "facades.json" if (WORK / "facades.json").exists() else None}
 
 
 def load(name: str) -> dict:
@@ -123,7 +161,10 @@ def main() -> None:
         "max_height_m": bst.get("max_height_m"),
         "layers": layers,
         "renders": renders_in(out),
+        "renders_large": large_in(out),
+        "renders_ids": ids_in(out),
         "poster": "renders/assembled.jpg",
+        "real": web_photo(out, load("ortho.json")),
         "axes": "glTF Y-up, +X east, -Z north, metres; origin = box centre (origin_xy in crs); "
                 "y = 0 at ground_min_m (NAVD88 metres)",
         "explode": {"order": [ly["id"] for ly in layers], "gap_m": 75},
@@ -144,6 +185,8 @@ def main() -> None:
     }
     (out / "model.json").write_text(json.dumps(model, indent=1, ensure_ascii=False))
     shutil.copy(WORK / "buildings.json", out / "buildings.json")
+    if (WORK / "facades.json").exists():
+        shutil.copy(WORK / "facades.json", out / "facades.json")
     if (WORK / "trees.json").exists():
         shutil.copy(WORK / "trees.json", out / "trees.json")
     print(f"wrote {out / 'model.json'}: {[(ly['id'], ly['count']) for ly in layers]}, lidar {dates}")

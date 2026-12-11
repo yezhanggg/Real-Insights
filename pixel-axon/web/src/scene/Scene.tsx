@@ -1,6 +1,6 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { EffectComposer, N8AO } from "@react-three/postprocessing";
-import { BlendFunction, Effect } from "postprocessing";
+import { EffectComposer, N8AO, ToneMapping } from "@react-three/postprocessing";
+import { BlendFunction, Effect, ToneMappingMode } from "postprocessing";
 import { lazy, Suspense, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { Data } from "../data";
@@ -59,10 +59,13 @@ function Background() {
 
 function Effects() {
   const crunch = useStore((s) => s.crunch);
+  const real = useStore((s) => s.mode === "model" && s.look === "real");
   const dither = useMemo(() => new DitherEffect(), []);
   return (
     <EffectComposer multisampling={4}>
-      <N8AO aoRadius={7} distanceFalloff={1.5} intensity={2.6} quality="medium" halfRes />
+      <N8AO aoRadius={7} distanceFalloff={1.5} intensity={real ? 1.6 : 2.6} quality="medium" halfRes />
+      {/* the real look: Khronos PBR Neutral, as the Blender renders */}
+      {real ? <ToneMapping mode={ToneMappingMode.NEUTRAL} /> : <></>}
       {crunch ? <primitive object={dither} /> : <></>}
     </EffectComposer>
   );
@@ -115,13 +118,17 @@ function Lights() {
   const fill = useRef<THREE.DirectionalLight>(null);
   const hemi = useRef<THREE.HemisphereLight>(null);
   const ground = useMemo(() => [new THREE.Color("#8a8f98"), new THREE.Color("#d6d0e4")], []);
+  const skyCol = useMemo(() => [new THREE.Color("#ffffff"), new THREE.Color("#c9d9ea"), new THREE.Color("#7d766c")], []);
   useFrame(() => {
-    const m = useStore.getState().modelIn;
+    const s = useStore.getState();
+    const m = s.modelIn;
+    const real = s.mode === "model" && s.look === "real" ? m : 0; // the real look: a blue sky and the street below
     if (ref.current) ref.current.intensity = 2.2 * (1 - m);
-    if (fill.current) fill.current.intensity = 0.35 + 0.2 * m;
+    if (fill.current) fill.current.intensity = (0.35 + 0.2 * m) * (1 - real);
     if (hemi.current) {
-      hemi.current.intensity = 1.1 + 0.35 * m;
-      hemi.current.groundColor.copy(ground[0]).lerp(ground[1], m);
+      hemi.current.intensity = 1.1 + 0.35 * m + 0.9 * real;
+      hemi.current.color.copy(skyCol[0]).lerp(skyCol[1], real);
+      hemi.current.groundColor.copy(ground[0]).lerp(ground[1], m).lerp(skyCol[2], real);
     }
   });
   return (

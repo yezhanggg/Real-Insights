@@ -6,6 +6,7 @@ import { dissolveTo, frames, tweenTo } from "./motion";
 import { openOnce, Scene } from "./scene/Scene";
 import { Labels } from "./scene/Stack";
 import { type Mode, prefersReducedMotion, useStore } from "./state";
+import { RealCard, RealStage } from "./ui/RealStage";
 import { About } from "./ui/About";
 import { ModeSwitch, ModelLabels, PinCard } from "./ui/ModelPanel";
 import { Panel, SiteSwitch, TitleCard, useVoxelCount } from "./ui/Panel";
@@ -129,7 +130,7 @@ export function App() {
   /** Model -> voxels: the buildings sink, then the voxels gather. */
   const exitModel = useCallback(async () => {
     const my = ++turn.current;
-    useStore.getState().set({ mode: "voxels", pinned: null, hover: null });
+    useStore.getState().set({ mode: "voxels", pinned: null, hover: null, real: null });
     setParam("mode", null);
     setModelLoad(null);
     tweenTo("modelIn", 0, 900);
@@ -278,6 +279,7 @@ export function App() {
         {data && <Labels data={data} />}
         {model && <ModelLabels info={model.ref.info} />}
         {poster && mode === "model" && <Poster src={poster} on={loadingModel} />}
+        {modelOn && <RealStage model={modelRef!} buildings={model?.buildings ?? null} />}
         {!data && (
           <div className="loading" role="status">
             {error ? (
@@ -327,6 +329,7 @@ export function App() {
           <div className="controls">
             <SiteSwitch sites={sites} value={pending?.id ?? data.site.id} busy={!!pending} onChange={switchSite} onPeek={peek} />
             {modelRef && <ModeSwitch value={mode} busy={loadingModel} onChange={switchMode} />}
+            {modelOn && <RealCard model={modelRef!} />}
             <Panel data={data} model={modelOn ? { info: modelRef!.info, stats: model?.stats ?? null } : null} onAbout={() => setAbout(true)} />
           </div>
         )}

@@ -251,6 +251,7 @@ make model3d-render          # Blender stills, drawing look: renders/{assembled,
 make model3d-render-real     # the real look: 3600 px masters in data/center-city/model3d/renders/, 2400 px renders/real-*.jpg,
                              # docs/center-city-{model,aerial}.jpg (about 8 min a view on an M3 Pro)
 make model3d-anim            # the real look's explode animation: data/center-city/model3d/renders/real-explode.mp4
+make model3d-ids             # the real renders' ID passes (renders/ids/real-*.bin, about 15 s a view): clickable renders
 ```
 
 `make model3d` runs, with `SITE=center-city` (`MODEL_SITE` in the Makefile):
@@ -361,7 +362,12 @@ transparent and the render is put on a white page. The City Hall close-up is dra
 stays) and shows the cut faces as a violet poche, with a 26 m block of earth under the ground. The
 tunnels sit inside that block and show only where they cross the cut; the exploded view shows them whole.
 Views also include `aerial` (the whole box in perspective from the south-east, framed to fit) and `--cam X Y Z TX TY TZ LENS`
-(any perspective camera). `--anim` renders transparent PNG frames and has ffmpeg put them on a white page (H.264);
+(any perspective camera). `--id-pass ids.bin` renders the same camera once more with every building as a flat
+colour that encodes its index in `buildings.json` (one sample, no filter, everything else black), and writes it
+run-length encoded (`b"PXID"`, version, width, height, then (run, id) uint16 pairs per row; id 0 = no building).
+`model.json` lists them as `renders_ids`; the stage viewer (`web/src/ui/RealStage.tsx`, `web/src/model/ids.ts`)
+reads the building under the pointer from it, through the zoom and pan, so hovering a render outlines a building
+and shows its tooltip and a click pins it, with the same card as the live model. `--anim` renders transparent PNG frames and has ffmpeg put them on a white page (H.264);
 in an animation the land cover, parcels, transit, labels and frames show only once the layers have parted.
 
 ### Real look

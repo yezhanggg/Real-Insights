@@ -6,6 +6,8 @@ export type SourceKey = "model" | "city";
 export type Shape = "dots" | "cubes";
 export type Mode = "voxels" | "model";
 export type ColorBy = "clay" | "height" | "age" | "use";
+/** The live model's look: the clay drawing, or the real look (the aerial photo on roofs and ground, facades). */
+export type Look = "drawing" | "real";
 
 /** The tooltip: plain lines (the voxel disagreement layer), or a building with a heading and figures. */
 export type Hover = { x: number; y: number; text: string[]; head?: string; rows?: [string, string][] };
@@ -34,6 +36,9 @@ type State = {
   colorBy: ColorBy;
   cut: number; // 0..1 of the tallest building; 1 = no cut
   pinned: number | null; // building index in buildings.json
+  real: string | null; // the real look's render shown large on the stage (a key of model.json renders), or none
+  look: Look; // the live model's look (?look=real)
+  lookBusy: boolean; // the real look is being made (photo download, facade coordinates)
   set: (p: Partial<State>) => void;
   toggleLayer: (i: number) => void;
   soloLayer: (i: number) => void; // only this layer; again to show all
@@ -72,6 +77,9 @@ export const useStore = create<State>((set) => ({
   colorBy: "clay",
   cut: 1,
   pinned: null,
+  real: null,
+  look: typeof location !== "undefined" && new URLSearchParams(location.search).get("look") === "real" ? "real" : "drawing",
+  lookBusy: false,
   set: (p) => set(p),
   toggleLayer: (i) => set((s) => ({ visible: s.visible.map((v, k) => (k === i ? !v : v)) })),
   soloLayer: (i) => set((s) => ({ visible: solo(s.visible, i) })),

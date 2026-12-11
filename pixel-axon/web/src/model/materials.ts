@@ -56,9 +56,11 @@ const WORLDPOS = /* glsl */ `
 
 const squashed = (vs: string) => vs.replace("#include <project_vertex>", PROJECT).replace("#include <worldpos_vertex>", WORLDPOS);
 
-type Variant = "draw" | "depth" | "pick";
+/** draw: the clay look; real: the vertex half of draw, for the real look (realLook.ts writes its fragment); depth:
+ *  the shadow pass; pick: the picking twin. */
+type Variant = "draw" | "real" | "depth" | "pick";
 
-function patchFeature(sh: THREE.WebGLProgramParametersWithUniforms, u: FeatureUniforms, v: Variant) {
+export function patchFeature(sh: THREE.WebGLProgramParametersWithUniforms, u: FeatureUniforms, v: Variant) {
   Object.assign(sh.uniforms, u);
   sh.vertexShader = squashed(
     sh.vertexShader
@@ -73,7 +75,7 @@ uniform float uFeatMix;
 uniform float uGrow;
 uniform float uHover;
 uniform float uPin;
-${v === "draw" ? "varying vec3 vFeat;\nvarying float vHi;" : v === "pick" ? "varying float vFid;" : ""}`,
+${v === "draw" || v === "real" ? "varying vec3 vFeat;\nvarying float vHi;" : v === "pick" ? "varying float vFid;" : ""}`,
       )
       .replace(
         "#include <begin_vertex>",
@@ -85,7 +87,7 @@ ${v === "draw" ? "varying vec3 vFeat;\nvarying float vHi;" : v === "pick" ? "var
   float fd = fb.a * 0.7; // the building's moment in the rise, 0..0.7
   transformed.y *= max(smoothstep(fd, fd + 0.3, uGrow), 0.002);
 ${
-  v === "draw"
+  v === "draw" || v === "real"
     ? `  vFeat = mix(texelFetch(uFeatA, ft, 0).rgb, fb.rgb, uFeatMix);
   vHi = abs(featureId - uPin) < 0.5 ? 2.0 : (abs(featureId - uHover) < 0.5 ? 1.0 : 0.0);`
     : v === "pick"
@@ -95,7 +97,7 @@ ${
 }`,
       ),
   );
-  if (v === "depth") return;
+  if (v === "depth" || v === "real") return;
   if (v === "pick") {
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vFid;").replace(
       "#include <dithering_fragment>",

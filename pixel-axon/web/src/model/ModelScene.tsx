@@ -14,6 +14,7 @@ import { buildingColors } from "./colors";
 import { buildingRows, buildingTitle, treeRows, treeTitle } from "./format";
 import { type LoadedModel, PICK_LAYER } from "./load";
 import { squashY, TREE_PICK } from "./materials";
+import { prepareReal, type RealLook } from "./realLook";
 
 const MARGIN = 18; // m between the box and its frame, as in the voxel drawing
 const SUN = new THREE.Vector3(-500, 900, -350).normalize(); // the voxel scene's sun, from the north-west
@@ -82,6 +83,66 @@ export function ModelScene({ model, size }: { model: LoadedModel; size: number }
     });
   }, [model]);
 
+  // the look: the real look is made the first time it is asked for, then swapped in and out
+  const real = useRef<RealLook | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const drawing = model.features.map((m) => ({ m, geometry: m.geometry, material: m.material }));
+    const groundLayer = model.layers.find((l) => l.info.id === "ground");
+    const groundDrawing = (groundLayer?.meshes ?? []).map((m) => ({ m, material: m.material }));
+    // trees: the drawing's mint crowns become leaf green in the real look
+    const treeMats = (model.layers.find((l) => l.info.id === "trees")?.meshes ?? [])
+      .flatMap((m) => (Array.isArray(m.material) ? m.material : [m.material]))
+      .filter((x): x is THREE.MeshStandardMaterial => !!(x as THREE.MeshStandardMaterial).color)
+      .map((mat) => ({ mat, color: mat.color.clone() }));
+    const LEAF = new THREE.Color("#5d7a45");
+    const apply = async (look: string) => {
+      if (look === "real") {
+        const st = useStore.getState();
+        if (!real.current) st.set({ lookBusy: true });
+        const r = await prepareReal(model).catch((err) => {
+          console.warn("real look:", err);
+          return null;
+        });
+        if (!alive) return;
+        useStore.getState().set({ lookBusy: false });
+        if (!r) return useStore.getState().set({ look: "drawing" });
+        if (useStore.getState().look !== "real") return;
+        for (const b of r.buildings) {
+          b.mesh.geometry = b.geometry;
+          b.mesh.material = b.material;
+        }
+        for (const g of r.ground) {
+          g.mesh.material = g.material;
+          if (groundLayer && !groundLayer.fades.includes(g.material)) groundLayer.fades.push(g.material);
+        }
+        for (const t of treeMats) t.mat.color.copy(t.color).multiply(LEAF).multiplyScalar(1.6);
+        real.current = r;
+      } else {
+        for (const d of drawing) {
+          d.m.geometry = d.geometry;
+          d.m.material = d.material;
+        }
+        for (const d of groundDrawing) d.m.material = d.material;
+        for (const t of treeMats) t.mat.color.copy(t.color);
+        real.current = null;
+      }
+      sig.current = ""; // redraw the shadows
+    };
+    let last = useStore.getState().look;
+    if (last === "real") void apply(last);
+    const unsub = useStore.subscribe((s) => {
+      if (s.look === last) return;
+      last = s.look;
+      void apply(last);
+    });
+    return () => {
+      alive = false;
+      unsub();
+      if (real.current) void apply("drawing");
+    };
+  }, [model]);
+
   const sig = useRef("");
   useFrame((_, dt) => {
     const s = useStore.getState();
@@ -98,7 +159,9 @@ export function ModelScene({ model, size }: { model: LoadedModel; size: number }
       const y = l.off * e;
       l.group.position.y = y;
       const fade = remap(m, i * 0.05, i * 0.05 + 0.3) * (l.sheet ? remap(e, 0.04, 0.3) : 1);
-      l.group.visible = s.modelVisible[i] !== false && (l.kind === "flat" ? fade > 0.001 : m > 0.001);
+      // the parcel lines are the drawing's language: the real look shows the street as photographed
+      const hide = !!real.current && l.info.id === "parcels";
+      l.group.visible = !hide && s.modelVisible[i] !== false && (l.kind === "flat" ? fade > 0.001 : m > 0.001);
       for (const mat of l.fades) {
         mat.opacity = fade;
         mat.transparent = fade < 0.999 || mat.userData.transparent === true;
@@ -109,9 +172,13 @@ export function ModelScene({ model, size }: { model: LoadedModel; size: number }
     });
     for (const g of model.ghosts) g.visible = cutOn;
     for (const c of model.caps) c.visible = cutOn;
-    light.intensity = 2.8 * m;
+    const r = real.current;
+    const sun = r ? r.sunDir : SUN;
+    light.position.copy(light.target.position).addScaledVector(sun, 3000);
+    light.intensity = (r ? 6.5 : 2.8) * m;
     light.castShadow = m > 0.001;
-    const key = `${e.toFixed(4)}|${m.toFixed(3)}|${cutOn ? cutH.toFixed(2) : "-"}|${s.modelVisible.join()}`;
+    if (r) r.uniforms.uTint.value = s.colorBy === "clay" ? 0 : 1;
+    const key = `${e.toFixed(4)}|${m.toFixed(3)}|${cutOn ? cutH.toFixed(2) : "-"}|${s.modelVisible.join()}|${r ? "real" : "drawing"}`;
     if (key !== sig.current) {
       sig.current = key;
       gl.shadowMap.needsUpdate = true;

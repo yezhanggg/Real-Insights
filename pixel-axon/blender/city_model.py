@@ -3,7 +3,8 @@
     /Applications/Blender.app/Contents/MacOS/Blender -b -P blender/city_model.py -- \\
         [--look drawing|real] [--view assembled|exploded|section|cityhall|plan|aerial] [--explode 0..1] \\
         [--render out.jpg [--quality 90] [--web small.jpg]] [--res 2400 1600] [--samples 96] [--save scene.blend] \\
-        [--anim out.mp4 --seconds 8 --fps 24] [--cam X Y Z TX TY TZ LENS] [--sun AZ EL] [--ev 0]
+        [--anim out.mp4 --seconds 8 --fps 24] [--cam X Y Z TX TY TZ LENS] [--sun AZ EL] [--ev 0] \\
+        [--id-pass ids.bin [--id-preview ids.png]]
 
 Reads the layers that model3d/*.py wrote to data/<site>/model3d/ (npz: plain arrays, fast to build).
 Bottom to top: transit, ground, landcover, parcels, trees, buildings. Each layer hangs from an empty
@@ -67,6 +68,9 @@ def args() -> argparse.Namespace:
     ap.add_argument("--seconds", type=float, default=8.0)
     ap.add_argument("--fps", type=int, default=24)
     ap.add_argument("--no-lines", action="store_true")
+    ap.add_argument("--id-pass", default=None,
+                    help="also render which building is at each pixel (same camera, --res), run-length encoded (.bin)")
+    ap.add_argument("--id-preview", default=None, help="the ID pass as a false-colour PNG, to check it by eye")
     ap.add_argument("--no-labels", action="store_true")
     ap.add_argument("--engine", default="CYCLES", choices=["CYCLES", "BLENDER_EEVEE"])
     ap.add_argument("--look", default="drawing", choices=["drawing", "real"],
@@ -651,6 +655,148 @@ def on_white(png: Path, out: Path, quality: int = 90, web: Path | None = None, w
         res.save(quality=88)
 
 
+# ---------------------------------------------------------------- ID pass (clickable renders)
+ID_MAGIC = b"PXID"
+
+
+def building_face_ids(me) -> np.ndarray:
+    """The building index (buildings.json) of every face: the majority of its corners' "feature" values. Walls shared
+    with a neighbour were welded, so one corner of a face may carry the neighbour's index; two out of three wins."""
+    nf, nv, nl = len(me.polygons), len(me.vertices), len(me.loops)
+    fid_v = np.empty(nv, np.int32)
+    me.attributes["feature"].data.foreach_get("value", fid_v)
+    ls = np.empty(nf, np.int32)
+    me.polygons.foreach_get("loop_start", ls)
+    lt = np.empty(nf, np.int32)
+    me.polygons.foreach_get("loop_total", lt)
+    lv = np.empty(nl, np.int32)
+    me.loops.foreach_get("vertex_index", lv)
+    a = fid_v[lv[ls]]
+    b = fid_v[lv[ls + np.minimum(1, lt - 1)]]
+    c = fid_v[lv[ls + np.minimum(2, lt - 1)]]
+    return np.where((b == c) & (a != b), b, a)
+
+
+def render_id_pass(sc, out: Path, preview: Path | None = None) -> None:
+    """Render the scene again with every building as a flat colour that encodes its index + 1 (0 = no building), one
+    sample, no filter, so each pixel is exactly one building or none. Everything else (ground, trees, tunnels,
+    labels) is drawn black, so it hides what it covers, as in the render. Written as rows of (run length, id)
+    uint16 pairs after a 12-byte header: b"PXID", version, width, height, 0 (little-endian uint16s)."""
+    import struct
+
+    black = bpy.data.materials.new("id-none")
+    black.use_nodes = True
+    N, L = black.node_tree.nodes, black.node_tree.links
+    N.clear()
+    em = N.new("ShaderNodeEmission")
+    em.inputs["Color"].default_value = (0, 0, 0, 1)
+    L.new(em.outputs[0], N.new("ShaderNodeOutputMaterial").inputs["Surface"])
+
+    idm = bpy.data.materials.new("id-building")
+    idm.use_nodes = True
+    N, L = idm.node_tree.nodes, idm.node_tree.links
+    N.clear()
+    at = N.new("ShaderNodeAttribute")
+    at.attribute_type = "GEOMETRY"
+    at.attribute_name = "bid"
+
+    def math(op, x, y):
+        m = N.new("ShaderNodeMath")
+        m.operation = op
+        for i, v in enumerate((x, y)):
+            if isinstance(v, (int, float)):
+                m.inputs[i].default_value = v
+            else:
+                L.new(v, m.inputs[i])
+        return m.outputs[0]
+
+    v = math("ROUND", at.outputs["Fac"], 0.0)
+    lo = math("DIVIDE", math("MODULO", v, 256.0), 255.0)
+    hi = math("DIVIDE", math("FLOOR", math("DIVIDE", v, 256.0), 0.0), 255.0)
+    rgb = N.new("ShaderNodeCombineColor")
+    L.new(lo, rgb.inputs[0])
+    L.new(hi, rgb.inputs[1])
+    em = N.new("ShaderNodeEmission")
+    L.new(rgb.outputs[0], em.inputs["Color"])
+    L.new(em.outputs[0], N.new("ShaderNodeOutputMaterial").inputs["Surface"])
+
+    # every material goes black (this also reaches materials set inside geometry nodes and on text)
+    for m in list(bpy.data.materials):
+        if m in (black, idm) or not m.use_nodes:
+            continue
+        m.node_tree.nodes.clear()
+        e = m.node_tree.nodes.new("ShaderNodeEmission")
+        e.inputs["Color"].default_value = (0, 0, 0, 1)
+        m.node_tree.links.new(e.outputs[0], m.node_tree.nodes.new("ShaderNodeOutputMaterial").inputs["Surface"])
+    n_b = 0
+    for ob in bpy.data.objects:
+        if ob.type != "MESH" or ob.get("layer") != "buildings" or "feature" not in ob.data.attributes:
+            continue
+        me = ob.data
+        if "bid" not in me.attributes:
+            fa = me.attributes.new("bid", "FLOAT", "FACE")
+            fa.data.foreach_set("value", (building_face_ids(me) + 1).astype(np.float32))
+        for i in range(len(me.materials)):
+            me.materials[i] = idm
+        n_b += 1
+    for ob in bpy.data.objects:  # world lights do not matter: emission only
+        if ob.type == "LIGHT":
+            ob.hide_render = True
+    if sc.world:
+        sc.world = None
+
+    sc.render.engine = "CYCLES"
+    c = sc.cycles
+    c.samples = 1
+    c.use_adaptive_sampling = False
+    c.use_denoising = False
+    c.filter_width = 0.01
+    c.max_bounces = 0
+    c.seed = 0
+    sc.render.film_transparent = True
+    sc.render.use_motion_blur = False
+    exr = out.with_suffix(".exr")
+    sc.render.image_settings.file_format = "OPEN_EXR"
+    sc.render.image_settings.color_depth = "32"
+    sc.render.image_settings.color_mode = "RGBA"
+    sc.render.filepath = str(exr)
+    bpy.ops.render.render(write_still=True)
+
+    img = bpy.data.images.load(str(exr))
+    w, h = img.size
+    px = np.empty(w * h * 4, np.float32)
+    img.pixels.foreach_get(px)
+    px = px.reshape(h, w, 4)[::-1]  # Blender stores rows bottom-up
+    ids = (np.rint(px[..., 0] * 255) + 256 * np.rint(px[..., 1] * 255)).astype(np.int64)
+    ids[px[..., 3] < 0.5] = 0
+    ids = np.clip(ids, 0, 65535).astype(np.uint16)
+    bpy.data.images.remove(img)
+    exr.unlink()
+
+    buf = bytearray(ID_MAGIC + struct.pack("<4H", 1, w, h, 0))
+    for row in ids:
+        cut = np.flatnonzero(np.diff(row)) + 1
+        starts = np.r_[0, cut]
+        lens = np.diff(np.r_[starts, w])
+        for s0, n in zip(starts, lens):  # runs never exceed the width (< 65536)
+            buf += struct.pack("<2H", int(n), int(row[s0]))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_bytes(bytes(buf))
+    seen = np.unique(ids)
+    print(f"id pass: {out} ({len(buf) / 1e3:.0f} kB, {w} x {h}, {len(seen) - (0 in seen)} buildings seen, "
+          f"{n_b} building objects)")
+    if preview:
+        rng = np.random.default_rng(3)
+        pal = rng.uniform(0.25, 1.0, (65536, 3)).astype(np.float32)
+        pal[0] = 1.0
+        col = pal[ids][::-1]
+        im = bpy.data.images.new("id-preview", w, h, alpha=False, float_buffer=True)
+        im.pixels.foreach_set(np.c_[col.reshape(-1, 3), np.ones(w * h, np.float32)].ravel())
+        im.filepath_raw = str(preview)
+        im.file_format = "PNG"
+        im.save()
+
+
 def main() -> None:
     a = args()
     if a.view == "section":
@@ -885,6 +1031,8 @@ def main() -> None:
                             if real else "") + ",format=yuv420p", "-c:v", "libx264", "-preset", "slow",
                         "-crf", "16", "-movflags", "+faststart", str(out)], check=True)
         print("rendered", out)
+    if a.id_pass:  # last: it replaces every material
+        render_id_pass(sc, Path(a.id_pass).resolve(), Path(a.id_preview).resolve() if a.id_preview else None)
 
 
 if __name__ == "__main__":

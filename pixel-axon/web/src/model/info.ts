@@ -25,6 +25,8 @@ export type ModelInfo = {
   max_height_m: number;
   layers: ModelLayerInfo[];
   renders?: Record<string, string | undefined>; // assembled, exploded, section and any more (aerial, cityhall, drawing, ...)
+  renders_large?: Record<string, string | undefined>; // bigger copies of the real renders, for the stage viewer
+  renders_ids?: Record<string, string | undefined>; // ID passes of the real renders: the building at each pixel (ids.ts)
   poster?: string; // shown while the model loads (the drawing look, like the live model)
   explode?: { gap_m?: number };
   credits?: string[];

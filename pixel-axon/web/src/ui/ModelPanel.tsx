@@ -4,7 +4,7 @@ import { type CSSProperties, useEffect, useState } from "react";
 import { type BuildingStats, type Legend, legendFor } from "../model/colors";
 import { buildingRows, buildingTitle } from "../model/format";
 import type { BuildingInfo, ModelInfo } from "../model/info";
-import { type ColorBy, type Mode, useStore } from "../state";
+import { type ColorBy, type Look, type Mode, useStore } from "../state";
 import { Seg } from "./Seg";
 
 const n2 = (i: number) => String(i + 1).padStart(2, "0");
@@ -142,8 +142,20 @@ function LegendView({ legend }: { legend: Legend }) {
   );
 }
 
-/** Colour by, its legend, and the Cut: the model's half of the Display card. */
+/** The look, kept in the address (?look=real) so a link opens the same view. */
+function setLook(look: Look) {
+  useStore.getState().set({ look });
+  const url = new URL(location.href);
+  if (look === "real") url.searchParams.set("look", "real");
+  else url.searchParams.delete("look");
+  history.replaceState(null, "", url);
+}
+
+/** Look, Colour by, its legend, and the Cut: the model's half of the Display card. */
 export function ModelDisplay({ info, stats }: { info: ModelInfo; stats: BuildingStats | null }) {
+  const look = useStore((s) => s.look);
+  const lookBusy = useStore((s) => s.lookBusy);
+  const real = (info as { real?: { photo?: string; flown?: string } | null }).real;
   const colorBy = useStore((s) => s.colorBy);
   const cut = useStore((s) => s.cut);
   const set = useStore((s) => s.set);
@@ -152,6 +164,29 @@ export function ModelDisplay({ info, stats }: { info: ModelInfo; stats: Building
   const cutOn = cut < 0.999;
   return (
     <div className="model-display">
+      {real?.photo && (
+        <>
+          <div className="row-head">
+            <span className="cap">Look</span>
+            {look === "real" && <span className="hint">{lookBusy ? "Loading the photo…" : `Photo ${real.flown ?? ""} · facades inferred`}</span>}
+          </div>
+          <Seg<Look>
+            id="look"
+            className={"look" + (lookBusy ? " busy" : "")}
+            label="Look of the model"
+            value={look}
+            options={[
+              { value: "drawing", label: "Drawing", title: "The clay model, in the drawing's violet" },
+              {
+                value: "real",
+                label: "Real",
+                title: "The City's 2025 aerial photo on roofs and streets, and facades inferred from each building's use, age and height",
+              },
+            ]}
+            onChange={setLook}
+          />
+        </>
+      )}
       <div className="row-head">
         <span className="cap">Colour by</span>
       </div>

@@ -292,3 +292,32 @@ input[type="range"]:focus-visible { outline-offset: 0; border-radius: 8px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* the real look's renders, large on the stage (RealStage.tsx) */
+.real-stage { position: absolute; inset: 0; z-index: 15; display: grid; grid-template-rows: auto 1fr auto; background: #fff; animation: fadein 0.35s ease both; }
+.real-view { position: relative; grid-row: 1 / 4; grid-column: 1; overflow: hidden; cursor: zoom-in; touch-action: none; }
+.real-view.zoomed { cursor: grab; }
+.real-view.zoomed:active { cursor: grabbing; }
+.real-view img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; padding: 64px 24px 48px; user-select: none; opacity: 0; transform-origin: 50% 50%; transition: opacity 0.4s var(--ease); will-change: transform; }
+.real-view img.on { opacity: 1; }
+.real-view canvas.real-ids { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; padding: 64px 24px 48px; pointer-events: none; opacity: 0; transform-origin: 50% 50%; transition: opacity 0.4s var(--ease); will-change: transform; }
+.real-view canvas.real-ids.on { opacity: 1; }
+.real-view.on-building, .real-view.zoomed.on-building { cursor: pointer; }
+.real-wait { position: absolute; inset: 0; display: grid; place-content: center; grid-auto-flow: column; align-items: center; gap: 8px; color: var(--muted); font-size: 13.5px; pointer-events: none; }
+.ring.spin { --p: 30%; animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(1turn); } }
+.real-bar { grid-row: 1; grid-column: 1; z-index: 1; justify-self: center; display: flex; align-items: center; gap: 8px; margin-top: 16px; padding: 4px; border-radius: 14px; background: rgb(255 255 255 / 0.92); box-shadow: 0 0 0 1px var(--rule), 0 2px 10px rgb(76 29 149 / 0.06); backdrop-filter: blur(8px); }
+.real-tabs > button { flex: 0 0 auto; min-height: 30px; padding: 2px 12px; font-size: 13px; }
+.real-close { display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 12px 0 8px; border: 0; border-radius: 10px; background: var(--violet-tint); color: var(--violet); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
+.real-close svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.real-close:hover { background: var(--violet); color: #fff; }
+.real-note { grid-row: 3; grid-column: 1; z-index: 1; justify-self: start; max-width: min(760px, 70%); margin: 0 0 16px 18px; padding: 6px 10px; border-radius: 10px; background: rgb(255 255 255 / 0.9); color: var(--muted); font-size: 12.5px; line-height: 1.45; pointer-events: none; }
+.real-hint { color: var(--faint); white-space: nowrap; }
+.real-zoom { grid-row: 3; grid-column: 1; z-index: 1; justify-self: end; margin: 0 18px 16px 0; }
+.real-zoom button { height: 30px; padding: 0 12px; border: 0; border-radius: 10px; background: #fff; box-shadow: 0 0 0 1px var(--rule); color: var(--ink); font: inherit; font-size: 12.5px; cursor: pointer; }
+.real-card .real-open { position: relative; display: block; width: 100%; padding: 0; border: 0; border-radius: 12px; overflow: hidden; background: var(--stage); cursor: pointer; box-shadow: 0 0 0 1px var(--rule); }
+.real-card .real-open img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; transition: transform 0.6s var(--ease); }
+.real-card .real-open:hover img { transform: scale(1.04); }
+.real-card .real-open span { position: absolute; left: 8px; bottom: 8px; padding: 4px 9px; border-radius: 8px; background: rgb(255 255 255 / 0.94); color: var(--violet); font-size: 12.5px; font-weight: 600; }
+.real-card .real-open.on { box-shadow: 0 0 0 2px var(--violet); }
+@media (max-width: 700px) { .real-bar { flex-wrap: wrap; justify-content: center; max-width: calc(100% - 24px); } .real-note { max-width: calc(100% - 36px); } .real-hint { display: none; } }

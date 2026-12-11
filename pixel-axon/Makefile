@@ -13,6 +13,8 @@
 # make model3d-render  Blender renders of the 3D model in the drawing look (renders/*.jpg)
 # make model3d-render-real  the real look (the City's aerial photo, facades, leafy trees, sky): 3600 px masters in
 #                   data/<site>/model3d/renders/, 2400 px copies in renders/real-*.jpg, docs/center-city-{model,aerial}.jpg
+# make model3d-ids  the real renders' ID passes (which building is at each pixel; renders/ids/real-*.bin), so the
+#                   stage viewer can hover and click buildings on them (about 15 s a view)
 # make model3d-anim the real look's explode animation (data/<site>/model3d/renders/real-explode.mp4)
 PY ?= .venv/bin/python
 MPY ?= .venv-model/bin/python
@@ -25,7 +27,7 @@ MODEL_SITE ?= center-city
 MODEL_OUT = web/public/data/$(MODEL_SITE)/model
 MODEL_MASTERS = data/$(MODEL_SITE)/model3d/renders
 
-.PHONY: data real sites grid model-env web dev hero preview model3d model3d-fetch model3d-layers model3d-ortho model3d-pack model3d-render model3d-render-real model3d-anim
+.PHONY: data real sites grid model-env web dev hero preview model3d model3d-fetch model3d-layers model3d-ortho model3d-pack model3d-render model3d-render-real model3d-ids model3d-anim
 
 grid:
 	$(PY) prep/01_site.py
@@ -83,6 +85,7 @@ model3d-ortho:
 
 model3d-pack:
 	cd model3d && npm install --no-audit --no-fund && node pack.mjs ../data/$(MODEL_SITE)/model3d ../$(MODEL_OUT)
+	SITE=$(MODEL_SITE) $(PY) model3d/facade.py
 	SITE=$(MODEL_SITE) $(PY) model3d/manifest.py
 
 model3d-render:
@@ -96,6 +99,15 @@ model3d-render-real:
 	    --render $(MODEL_MASTERS)/real-$$v.jpg --web $(MODEL_OUT)/renders/real-$$v.jpg || exit 1; done
 	cp $(MODEL_OUT)/renders/real-exploded.jpg docs/center-city-model.jpg
 	cp $(MODEL_OUT)/renders/real-aerial.jpg docs/center-city-aerial.jpg
+	mkdir -p $(MODEL_OUT)/renders/large && for v in aerial assembled exploded section cityhall; do \
+	  $(PY) -c "from PIL import Image; Image.open('$(MODEL_MASTERS)/real-$$v.jpg').save('$(MODEL_OUT)/renders/large/real-$$v.jpg', quality=84, optimize=True, progressive=True)"; done
+	SITE=$(MODEL_SITE) $(PY) model3d/manifest.py
+
+model3d-ids:
+	for v in aerial assembled exploded section cityhall; do \
+	  SITE=$(MODEL_SITE) $(BLENDER) -b -P blender/city_model.py -- --look real --view $$v --res 1800 1200 \
+	    --id-pass $(MODEL_OUT)/renders/ids/real-$$v.bin || exit 1; done
+	SITE=$(MODEL_SITE) $(PY) model3d/manifest.py
 
 model3d-anim:
 	SITE=$(MODEL_SITE) $(BLENDER) -b -P blender/city_model.py -- --look real --view exploded --anim $(MODEL_MASTERS)/real-explode.mp4 \

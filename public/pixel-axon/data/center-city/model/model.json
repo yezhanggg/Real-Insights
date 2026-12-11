@@ -128,7 +128,40 @@
   "cityhall": "renders/real-cityhall.jpg",
   "drawing": "renders/exploded.jpg"
  },
+ "renders_large": {
+  "aerial": "renders/large/real-aerial.jpg",
+  "assembled": "renders/large/real-assembled.jpg",
+  "exploded": "renders/large/real-exploded.jpg",
+  "section": "renders/large/real-section.jpg",
+  "cityhall": "renders/large/real-cityhall.jpg"
+ },
+ "renders_ids": {
+  "aerial": "renders/ids/real-aerial.bin",
+  "assembled": "renders/ids/real-assembled.bin",
+  "exploded": "renders/ids/real-exploded.bin",
+  "section": "renders/ids/real-section.bin",
+  "cityhall": "renders/ids/real-cityhall.bin"
+ },
  "poster": "renders/assembled.jpg",
+ "real": {
+  "photo": "photo_2025.webp",
+  "px": 4096,
+  "bounds_local": [
+   -499.5,
+   -499.5,
+   499.5,
+   499.5
+  ],
+  "as_flown": true,
+  "flown": "April 2025",
+  "sun": {
+   "azimuth_deg": 182.5,
+   "elevation_deg": 46.5
+  },
+  "source": "City of Philadelphia aerial imagery 2025 (3 in, true ortho, RGB), via PASDA; Cloud-Optimized GeoTIFF tiles from https://data.source.coop/nlebovits/phl-aerial-imagery/2025",
+  "licence": "City of Philadelphia open data terms (LicenseRef-CityOfPhiladelphia)",
+  "facades": "facades.json"
+ },
  "axes": "glTF Y-up, +X east, -Z north, metres; origin = box centre (origin_xy in crs); y = 0 at ground_min_m (NAVD88 metres)",
  "explode": {
   "order": [

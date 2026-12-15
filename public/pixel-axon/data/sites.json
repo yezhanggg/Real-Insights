@@ -2,7 +2,8 @@
  {
   "id": "mt-washington",
   "name": "Mount Washington",
-  "city": "Pittsburgh"
+  "city": "Pittsburgh",
+  "hidden": true
  },
  {
   "id": "center-city",

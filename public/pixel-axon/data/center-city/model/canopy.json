@@ -1,0 +1,85 @@
+{
+ "file": "canopy.png",
+ "grid": {
+  "cells": 999,
+  "res_m": 1.0,
+  "origin": "north-west corner of the box; row 0 north, column 0 west"
+ },
+ "encoding": {
+  "R": "top above ground, 0.2 m steps (0 = no canopy)",
+  "G": "crown base above ground, 0.2 m steps",
+  "B": "ground above the model's y = 0, 0.1 m steps",
+  "top_unit": 0.2,
+  "ground_unit": 0.1
+ },
+ "ground_min_m": 4.949999809265137,
+ "rules": {
+  "min_h_m": 2.5,
+  "max_h_m": 45.0,
+  "base_percentile": 10,
+  "top_percentile": 95,
+  "min_returns": 4,
+  "ndvi_min": 0.12,
+  "building_grow_m": 2.0
+ },
+ "sources": {
+  "extent_2018": {
+   "what": "Philadelphia Land Cover 2018, class tree canopy (University of Vermont Spatial Analysis Lab with the City of Philadelphia, 2018 Tree Canopy Assessment): 2 ft, from 2017 NAIP and 2018 lidar",
+   "credit": "City of Philadelphia and UVM Spatial Analysis Lab, via OpenDataPhilly and PASDA",
+   "vintage": "2018"
+  },
+  "extent_2022": {
+   "what": "USDA NAIP 2022 near-infrared (NDVI)",
+   "vintage": "2022-05-10",
+   "licence": "Public domain (USDA)"
+  },
+  "height": {
+   "what": "USGS 3DEP lidar PA_17County_D24 (first and all returns minus the lidar ground), leaf-off",
+   "vintage": "2024-12-17..2025-04-02",
+   "licence": "Public domain (USGS)"
+  },
+  "buildings": {
+   "what": "City of Philadelphia building footprints (LI_BUILDING_FOOTPRINTS)",
+   "vintage": "fetched 2026-12-08"
+  },
+  "comparison": {
+   "what": "Meta / WRI High Resolution Canopy Height Map v1 (Tolan et al. 2024, Remote Sensing of Environment 300:113888), 1 m, from Maxar imagery",
+   "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v1/alsgedi_global_v6_float/chm/032010103.tif",
+   "licence": "CC BY 4.0",
+   "imagery_dates": {
+    "2019-11-04": 1.0
+   }
+  }
+ },
+ "stats": {
+  "canopy_m2": 58645,
+  "canopy_share": 0.0588,
+  "uvm_2018_tree_m2": 52567,
+  "naip_2022_green_m2": 59507,
+  "dropped_no_ground_return_m2": 2002,
+  "dropped_taller_than_max_m2": 825,
+  "dropped_no_2024_return_m2": 17127,
+  "cells_own_base_share": 0.774,
+  "top_m": {
+   "p10": 4.3,
+   "median": 10.3,
+   "p90": 21.1,
+   "max": 38.1
+  },
+  "base_m": {
+   "p10": 2.4,
+   "median": 6.4,
+   "p90": 14.0
+  },
+  "ground_max_m": 11.43
+ },
+ "meta_comparison": {
+  "meta_canopy_m2": 27328,
+  "overlap_m2": 20288,
+  "iou": 0.309,
+  "median_top_ours_m": 16.2,
+  "median_top_meta_m": 10.7,
+  "mean_abs_diff_m": 6.8
+ },
+ "built": "2026-12-13"
+}

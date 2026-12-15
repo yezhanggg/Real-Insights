@@ -334,6 +334,7 @@ export function ModelScene({ model, size }: { model: LoadedModel; size: number }
       U.uLive.value = live ? 1 : 0;
       if (live) r.needLift();
       U.uDay.value = live ? live.intensity : 1;
+      U.uNight.value = live ? live.night : 0;
       // the sky for this sun: what the walls take their sky light from and the glass reflects
       r.sky.update(sun);
       // a live sun lower than the photo's: the exposure opens up part of the way, as a camera's would (half the

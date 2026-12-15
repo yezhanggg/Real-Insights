@@ -20,6 +20,7 @@ uniform float uAlbedoK;  // the lifted photo to albedo: pi / (sun + sky irradian
 uniform float uSky;      // fallback sky brightness, when there is no environment map
 uniform vec3 uSunW;      // toward the sun, world
 uniform float uDay;      // 1 by day, 0 at night (the sun tool's sun below the horizon)
+uniform float uNight;    // 0 by day, 1 once it is dark: the lights in the buildings
 ${TREE_SHADE}
 // the photo as the Blender renders show it: a touch more saturated (photo_material sat 1.08), and as flown (unlit) at
 // the exposure where a white roof in full sun is 0.92 (realLook.ts FULL)
@@ -115,9 +116,11 @@ vec3 rl_room(vec2 g, vec3 d, float W, float H, float D, float r1, float r2, floa
   // daylight through the window, falling off into the room; a little bounce everywhere
   float day = uDay * (0.42 / (1.0 + 5.0 * depth * depth)) + 0.015;
   // lamps: offices often by day, homes at night
-  float on = step(1.0 - mix(0.12 + 0.3 * office, 0.55, 1.0 - uDay), r3);
+  float on = step(1.0 - mix(0.12 + 0.3 * office, 0.45, 1.0 - uDay), r3);
   vec3 lampC = mix(vec3(1.0, 0.78, 0.52), vec3(0.95, 0.97, 1.0), office);
-  return c * (day + on * 0.35 * lampC * (1.0 - 0.6 * depth)) + lamp * on * lampC * 1.4;
+  // after dark the eye adapts: a lamp-lit room reads bright against the night
+  float lampI = 0.35 + 0.9 * uNight;
+  return c * (day + on * lampI * lampC * (1.0 - 0.6 * depth)) + lamp * on * lampC * (1.4 + 1.6 * uNight);
 }
 `;
 
@@ -242,14 +245,29 @@ export const FACADE = /* glsl */ `
     float blindOn = mix(0.18 * 0.6, blind * blindV, vary) * (1.0 - curtain);
     // the room behind (radiance), and what the glass lets through
     vec3 roomC = vec3(0.04, 0.037, 0.034) * (0.3 + 0.7 * uDay) + vec3(0.03, 0.025, 0.02) * (1.0 - uDay) * 0.4;
+    // rooms one to three bays wide, a floor high, 4-7 m deep; each lamp-lit or not as a whole (rl_room's own share),
+    // so the lit windows seen from afar are the lit rooms seen close up
+    float nb = 1.0 + floor(rl_hash(vec3(fi, seed, 3.3)) * 3.0);
+    float ri = floor(qci / nb);
+    float rr3 = rl_hash(vec3(ri + 0.5, fi, seed + 6.0));
+    float share = mix(0.12 + 0.3 * office, 0.45, 1.0 - uDay);
+    // far away, where single windows are under a pixel, the lit share still varies by patch (a few bays across, a
+    // couple of floors up), so a lit city reads as scattered light rather than an even glow
+    float pu = 4.0 * bay, pv = 2.0 * fh;
+    float varyP = 1.0 - smoothstep(0.3, 0.9, max(fwu / pu, fwv / pv) * 1.2);
+    float pHash = rl_hash(vec3(floor(u / pu), floor(max(vc, 0.0) / pv), seed + 13.0));
+    float patchLit = clamp(share + (pHash - 0.5) * 1.8, 0.0, 1.0);
+    float lit = mix(mix(share, patchLit, varyP), step(1.0 - share, rr3), vary);
+    // after dark, a lit room's glow through the glass (warm homes, cooler offices), each lamp its own brightness;
+    // blinds down glow too, softer. Curtain walls let less through: their rooms are lit brighter to read the same.
+    vec3 lampC = mix(vec3(1.0, 0.74, 0.46), vec3(1.0, 0.88, 0.7), office);
+    float lampK = mix(0.6, 0.95, office) * mix(1.0, 0.6 + 0.8 * rl_hash(vec3(ri, fi, seed + 8.0)), vary) * mix(1.0, 1.6, curtain);
+    roomC += uNight * lit * lampC * lampK;
     float roomNear = (1.0 - smoothstep(0.05, 0.16, fw));
     if (roomNear > 0.0 && isGlass > 0.0) {
-      // rooms one to three bays wide, a floor high, 4-7 m deep
-      float nb = 1.0 + floor(rl_hash(vec3(fi, seed, 3.3)) * 3.0);
-      float ri = floor(qci / nb);
       float ru = q.x - ri * nb * bay;
       float fl = q.y - (fi * fh + gfh);
-      float rr1 = rl_hash(vec3(ri, fi, seed + 4.0)), rr2 = rl_hash(vec3(fi, ri, seed + 5.0)), rr3 = rl_hash(vec3(ri + 0.5, fi, seed + 6.0));
+      float rr1 = rl_hash(vec3(ri, fi, seed + 4.0)), rr2 = rl_hash(vec3(fi, ri, seed + 5.0));
       vec3 d = -Vt;
       vec3 rc = rl_room(vec2(ru, fl), d, nb * bay, fh, mix(4.0, 7.0, rr2), rr1, rr2, rr3, office);
       roomC = mix(roomC, rc, roomNear * vary);
@@ -351,7 +369,9 @@ export const FACADE = /* glsl */ `
     rlRough = rough;
     rlCoat = coat * (1.0 - tint);
     rlRefl = refl;
-    rlEmit = roomC * glassTint * transmit * isGlass * (1.0 - blindOn) * (1.0 - tint) * (1.0 - uTint * 0.7);
+    rlEmit = roomC * mix(glassTint, vec3(0.95), 0.4 * uNight) * transmit * isGlass * (1.0 - blindOn * (1.0 - 0.55 * uNight * lit)) * (1.0 - tint) * (1.0 - uTint * 0.7);
+    // a lit shopfront after dark: most shops keep a light on in the window
+    rlEmit += uNight * shopGlass * (1.0 - curtain) * step(0.25, rl_hash(vec3(ci, seed, 12.0)) * vary + 0.75 * (1.0 - vary)) * vec3(1.0, 0.82, 0.6) * 0.45 * (1.0 - tint);
   }
 }
 `;
@@ -374,7 +394,7 @@ export const GLASS = /* glsl */ `
 #else
     vec3 sky = rl_sky(r);
 #endif
-    outgoingLight = mix(outgoingLight, rlRefl * sky, coat);
+    outgoingLight = mix(outgoingLight, rlRefl * sky, coat) + rlEmit * coat * uNight;
   }
   // roofs as flown: the photo, its own light and shadows
   outgoingLight = mix(outgoingLight, rlPhoto, rlRoof);

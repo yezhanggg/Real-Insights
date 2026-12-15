@@ -125,6 +125,7 @@ export type RealUniforms = {
   uSky: { value: number };
   uSunW: { value: THREE.Vector3 };
   uDay: { value: number };
+  uNight: { value: number }; // 0 by day, 1 once it is dark: the lights in the buildings (the sun tool's clock)
   uBounce: { value: number }; // sunlight thrown back by the street and the walls across it, on walls (irradiance)
   uFacade: { value: THREE.DataTexture };
   uTint: { value: number }; // Colour by over the real look: 0 = none
@@ -226,6 +227,7 @@ async function build(model: LoadedModel, gl: THREE.WebGLRenderer): Promise<RealL
     uSky: { value: 1 },
     uSunW: { value: sunDir.clone() },
     uDay: { value: 1 },
+    uNight: { value: 0 },
     uBounce: { value: BOUNCE * eSun },
     uFacade: { value: facadeTexture(facades, n) },
     uTint: { value: 0 },
@@ -599,7 +601,7 @@ export function photoMaterial(r: RealUniforms, flat: boolean): THREE.Material {
       .replace("#include <common>", "#include <common>\nvarying vec3 vP;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvP = transformed;");
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", `#include <common>\n${COMMON}\nvarying vec3 vP;\nfloat rlRoof = 0.0;\nvec3 rlPhoto = vec3(0.0);`)
+      .replace("#include <common>", `#include <common>\n${COMMON}\nvarying vec3 vP;\nfloat rlRoof = 0.0;\nvec3 rlPhoto = vec3(0.0);\nvec3 rlLamp = vec3(0.0);`)
       .replace(
         "#include <color_fragment>",
         `#include <color_fragment>
@@ -610,7 +612,12 @@ export function photoMaterial(r: RealUniforms, flat: boolean): THREE.Material {
   vec3 n = normalize(cross(dFdx(vP), dFdy(vP)));
   if (abs(n.y) > 0.5) {
     vec3 ph = photoGrad(puv, pdx, pdy);
-    if (uLive > 0.5) diffuseColor.rgb *= photoAlbedo(ph, puv, pdx, pdy);
+    if (uLive > 0.5) {
+      diffuseColor.rgb *= photoAlbedo(ph, puv, pdx, pdy);
+      // after dark: the streets and squares under street lamps, warm and in pools
+      float pool = 0.55 + 0.45 * rl_noise(vec3(vP.xz / 14.0, 0.0));
+      rlLamp = uNight * pool * vec3(1.0, 0.78, 0.52) * 0.55;
+    }
     else { rlRoof = 1.0; rlPhoto = photoLook(ph) * RL_FULL * mix(vec3(1.0), 1.0 / uLiftR, treeShade(vP)); }
   } else {
     diffuseColor.rgb *= vec3(0.42, 0.41, 0.39) * (0.8 + 0.2 * rl_noise(vP * 3.0));
@@ -618,6 +625,7 @@ export function photoMaterial(r: RealUniforms, flat: boolean): THREE.Material {
 }`,
       )
       .replace("#include <lights_fragment_maps>", "#include <lights_fragment_maps>\niblIrradiance *= 0.5 * vec3(1.05, 1.0, 0.9);\nradiance *= 0.5;")
+      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * rlLamp;")
       .replace("#include <opaque_fragment>", "outgoingLight = mix(outgoingLight, rlPhoto, rlRoof);\n#include <opaque_fragment>");
   };
   mat.customProgramCacheKey = () => "axon-real-photo";

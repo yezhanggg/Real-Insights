@@ -11,7 +11,7 @@ import { setShadowEngine, ShadowEngine } from "./shadowEngine";
 import { SurfaceOverlay } from "./shadowOverlay";
 import { HOURS_RAMP, SOLAR_RAMP } from "./shadowRamps";
 import { sunDay, ymd } from "./sunMath";
-import { dateOfDay, dayOfYear, daysInYear, setSunGeo, useSun, useSunSources } from "./sunStore";
+import { clockRange, dateOfDay, dayOfYear, daysInYear, setSunGeo, useSun, useSunSources } from "./sunStore";
 
 const PLAY_SECONDS = 14; // sunrise to sunset
 const YEAR_SECONDS = 24; // January 1 to December 31
@@ -77,10 +77,10 @@ export function SunTool({ model }: { model: LoadedModel; size: number }) {
         if (dayFrac >= n) s.set({ date: dateOfDay(y, n), playing: false });
         else if (Math.floor(dayFrac) !== now) s.set({ date: dateOfDay(y, Math.floor(dayFrac)) });
       } else {
-        const d = sunDay(s.date, s.geo);
-        const span = d.sunset - d.sunrise;
+        const { lo, hi } = clockRange(sunDay(s.date, s.geo));
+        const span = hi - lo;
         const next = s.minutes + (Math.min(dt, 0.1) * span) / (prefersReducedMotion ? PLAY_SECONDS * 2 : PLAY_SECONDS);
-        if (next >= d.sunset) s.set({ minutes: Math.floor(d.sunset), playing: false });
+        if (next >= hi) s.set({ minutes: hi, playing: false });
         else s.set({ minutes: next });
       }
     }

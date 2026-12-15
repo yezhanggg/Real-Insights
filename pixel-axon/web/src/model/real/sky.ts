@@ -22,6 +22,9 @@ const TURBIDITY = 3.5; // a clear city day (Blender: aerosol density 1.4)
 const RAYLEIGH = 1.0;
 const MIE = 0.005;
 const MIE_G = 0.8;
+// the night sky's brightness, as a share of the day sky's light on level ground under the photo's sun: a look, not a
+// measurement (a real night is thousands of times darker; the viewer shows it as the eye and a camera adapt to it)
+const NIGHT_SHARE = 0.12;
 
 const VERT = /* glsl */ `
 varying vec2 vUv;
@@ -36,6 +39,7 @@ uniform vec3 uSun;
 uniform vec3 uHaze;   // haze colour (linear, absolute), 0 for the clean sky
 uniform float uHazeAmt;
 uniform float uScale;
+uniform float uNightL; // the twilight and night sky's brightness (scene units), 0 while the clean sky is measured
 const float pi = 3.141592653589793;
 const vec3 totalRayleigh = vec3(5.804542996261093E-6, 1.3562911419845635E-5, 3.0265902468824876E-5);
 const vec3 MieConst = vec3(1.8399918514433978E14, 2.7798023919660528E14, 4.0790479543861094E14);
@@ -100,7 +104,16 @@ void main() {
       c = mix(city, uHaze, 0.35); // a little of the air between
     }
   }
-  gl_FragColor = vec4(c * uScale, 1.0);
+  // after sunset the analytic sky dies away; a city's twilight and night sky takes over: blue twilight overhead
+  // fading to a dark night sky, and the warm glow of the city's own lights low down (skyglow)
+  float dusk = smoothstep(0.035, -0.035, s.y);
+  float dark = smoothstep(-0.03, -0.12, s.y);
+  float up = pow(clamp(d.y, 0.0, 1.0), 0.4);
+  vec3 twi = mix(vec3(0.70, 0.55, 0.52), vec3(0.22, 0.34, 0.68), up);
+  vec3 nite = mix(vec3(0.75, 0.48, 0.30), vec3(0.08, 0.10, 0.20), pow(clamp(d.y, 0.0, 1.0), 0.3));
+  vec3 below = vec3(0.36, 0.26, 0.18);
+  vec3 ns = d.y >= 0.0 ? mix(twi * 3.0, nite, dark) : below * mix(2.0, 1.0, dark);
+  gl_FragColor = vec4(c * uScale + uNightL * dusk * ns, 1.0);
 }`;
 
 const LUMA = [0.2126, 0.7152, 0.0722];
@@ -120,6 +133,7 @@ export class PhysicalSky {
   private readonly px: Float32Array;
   private readonly sun = new THREE.Vector3(0, -2, 0);
   private scale = 1;
+  private nightL = 0;
   private last = -1e9;
 
   /** photoSun: the sun the photo was lit by; eSky: the sky's light on level ground it should give under that sun. */
@@ -136,7 +150,7 @@ export class PhysicalSky {
     this.mat = new THREE.ShaderMaterial({
       vertexShader: VERT,
       fragmentShader: FRAG,
-      uniforms: { uSun: { value: new THREE.Vector3() }, uHaze: { value: new THREE.Color() }, uHazeAmt: { value: 0 }, uScale: { value: 1 } },
+      uniforms: { uSun: { value: new THREE.Vector3() }, uHaze: { value: new THREE.Color() }, uHazeAmt: { value: 0 }, uScale: { value: 1 }, uNightL: { value: 0 } },
       depthTest: false,
       depthWrite: false,
     });
@@ -147,6 +161,7 @@ export class PhysicalSky {
     this.draw(photoSun, false);
     this.scale = eSky / Math.max(1e-6, this.irradiance);
     this.irradiance = eSky;
+    this.nightL = (NIGHT_SHARE * eSky) / Math.PI;
     this.mat.uniforms.uScale.value = this.scale;
     this.cube = this.pmrem.fromEquirectangular(this.render(this.big));
     this.env = this.cube.texture;
@@ -193,9 +208,11 @@ export class PhysicalSky {
     u.uSun.value.copy(sun);
     u.uScale.value = 1;
     u.uHazeAmt.value = 0;
+    u.uNightL.value = 0;
     const clean = this.measure();
     (u.uHaze.value as THREE.Color).copy(HAZE).multiplyScalar((clean / Math.PI) * HAZE_GAIN);
     u.uHazeAmt.value = HAZE_AMOUNT;
+    u.uNightL.value = scaled ? this.nightL : 0;
     this.irradiance = this.measure() * (scaled ? this.scale : 1);
     u.uScale.value = scaled ? this.scale : 1;
   }

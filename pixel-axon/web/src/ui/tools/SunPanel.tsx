@@ -8,9 +8,16 @@ import type { ModelInfo } from "../../model/info";
 import type { TreeMode } from "../../model/tools/canopy";
 import { HOURS_RAMP, SOLAR_RAMP } from "../../model/tools/shadowRamps";
 import { clockLabel, compassWord, dateLabel, dialPoint, easternNow, type Geo, hoursLabel, isDaylightTime, sunAtClock, sunDay, ymd } from "../../model/tools/sunMath";
-import { BARE_TRANSMIT, dateOfDay, dayOfYear, daysInYear, jobKey, type Season, seasonDate, seasonOf, setSunDate, setSunGeo, solarKey, type SunView, useSun, useSunJobs, useSunSources } from "../../model/tools/sunStore";
+import { BARE_TRANSMIT, clockRange, dateOfDay, dayOfYear, daysInYear, jobKey, type Season, seasonDate, seasonOf, setSunDate, setSunGeo, solarKey, type SunView, useSun, useSunJobs, useSunSources } from "../../model/tools/sunStore";
 import "../../model/tools/sunTools.css";
 import { Seg } from "../Seg";
+
+/** The sky with the sun below the horizon, by how far below (the usual twilight steps: 6, 12 and 18 degrees). */
+function darkWords(el: number, morning: boolean): string {
+  if (el > -6) return morning ? "Sun just below the horizon: dawn" : "Sun just below the horizon: dusk, lights coming on";
+  if (el > -12) return "Twilight: the sky still blue, the city lit";
+  return "Night: the city lit";
+}
 
 const SEASONS: { value: Season; label: string; title: string }[] = [
   { value: "winter", label: "Winter", title: "December 21, the shortest day" },
@@ -161,8 +168,7 @@ export function SunPanel({ info }: { info: ModelInfo }) {
   if (!geo) return <p className="sun-note">This model has no place on the globe, so the sun cannot be placed.</p>;
 
   const day = sunDay(date, geo);
-  const lo = Math.ceil(day.sunrise);
-  const hi = Math.floor(day.sunset);
+  const { lo, hi } = clockRange(day);
   const sun = sunAtClock(date, minutes, geo);
   const up = sun.el > 0;
   const pct = hi > lo ? ((Math.min(hi, Math.max(lo, minutes)) - lo) / (hi - lo)) * 100 : 0;
@@ -178,7 +184,8 @@ export function SunPanel({ info }: { info: ModelInfo }) {
     if (s === "today") {
       const now = easternNow();
       const d = sunDay(now.date, geo);
-      setSunDate(now.date, now.minutes > d.sunrise && now.minutes < d.sunset ? now.minutes : Math.round(d.noon));
+      const r = clockRange(d);
+      setSunDate(now.date, now.minutes >= r.lo && now.minutes <= r.hi ? now.minutes : Math.round(d.noon));
     } else setSunDate(seasonDate(s, year));
   };
   const treeNote = trees === "off" ? "trees not counted" : canopy ? `measured tree canopy (${canopy.extent}; heights ${canopy.height})${trees === "bare" ? ", bare" : ", in leaf"}` : trees === "bare" ? "trees as crowns, bare" : "trees as solid crowns";
@@ -237,7 +244,7 @@ export function SunPanel({ info }: { info: ModelInfo }) {
           type="button"
           className={"sun-play" + (dayPlaying ? " on" : "")}
           aria-label={dayPlaying ? "Pause" : "Play the day"}
-          title={dayPlaying ? "Pause" : "Play the day, sunrise to sunset"}
+          title={dayPlaying ? "Pause" : "Play the day, dawn to dark"}
           onClick={() => set({ playing: !dayPlaying, playMode: "day", minutes: !dayPlaying && (minutes >= hi - 1 || minutes < lo) ? lo : minutes })}
         >
           <PlayIcon on={dayPlaying} />
@@ -269,7 +276,7 @@ export function SunPanel({ info }: { info: ModelInfo }) {
               <div>{ratio > 20 ? "Shadows very long" : <>Shadows <b>{ratio < 10 ? ratio.toFixed(1) : Math.round(ratio)}×</b> as long as things are tall</>}</div>
             </>
           ) : (
-            <div>The sun is below the horizon</div>
+            <div>{darkWords(sun.el, minutes < day.noon)}</div>
           )}
           <div className="sun-faint">
             Rises {clockLabel(day.sunrise)}, sets {clockLabel(day.sunset)}; highest {Math.round(day.noonEl)}° at {clockLabel(day.noon)}

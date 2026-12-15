@@ -11,12 +11,19 @@ import { MONTHS } from "./solarData";
 import { clockLabel, dateLabel, hoursLabel, sunAtClock, sunDay, sunVector } from "./sunMath";
 import { BARE_TRANSMIT, solstices, useSun } from "./sunStore";
 
-const live: SunLight = { dir: new THREE.Vector3(0, 1, 0), intensity: 0 };
+const live: SunLight = { dir: new THREE.Vector3(0, 1, 0), intensity: 0, night: 0 };
 let liveKey = "";
 
 /** How strong the direct sun is at an elevation (degrees): none below the horizon, full from about 8 degrees up. */
 export function sunStrength(el: number): number {
   const t = Math.min(1, Math.max(0, (el + 0.5) / 8.5));
+  return t * t * (3 - 2 * t);
+}
+
+/** How dark it is at a sun elevation (degrees): 0 with the sun up, rising through dusk, 1 by the end of civil
+ *  twilight (6 degrees down), when a city's lights are all on. */
+export function nightness(el: number): number {
+  const t = Math.min(1, Math.max(0, (2 - el) / 8));
   return t * t * (3 - 2 * t);
 }
 
@@ -33,6 +40,7 @@ export function getSunLight(): SunLight | null {
     const pos = sunAtClock(s.date, s.minutes, s.geo);
     live.dir.set(...sunVector(pos, s.geo));
     live.intensity = sunStrength(pos.el);
+    live.night = nightness(pos.el);
   }
   return live;
 }

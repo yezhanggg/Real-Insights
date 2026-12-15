@@ -58,14 +58,21 @@ export function setSunGeo(info: { crs?: string; origin_xy?: [number, number] }) 
   }
 }
 
-/** Keep the clock between sunrise and sunset of the chosen day (or, nightToNoon, move a night-time clock to noon). */
+/** Minutes of the clock before sunrise and after sunset: dawn and dusk, into the dark (when the buildings light up). */
+export const TWILIGHT_MIN = 120;
+
+/** The clock's range on a day: from TWILIGHT_MIN before sunrise to TWILIGHT_MIN after sunset, within the day. */
+export function clockRange(d: { sunrise: number; sunset: number }): { lo: number; hi: number } {
+  return { lo: Math.max(0, Math.ceil(d.sunrise - TWILIGHT_MIN)), hi: Math.min(1439, Math.floor(d.sunset + TWILIGHT_MIN)) };
+}
+
+/** Keep the clock in the day's range, dawn to dark (or, nightToNoon, move a clock outside it to noon). */
 export function clampToDay(nightToNoon = false) {
   const s = useSun.getState();
   if (!s.geo) return;
   const d = sunDay(s.date, s.geo);
   if (!Number.isFinite(d.sunrise)) return;
-  const lo = Math.ceil(d.sunrise);
-  const hi = Math.floor(d.sunset);
+  const { lo, hi } = clockRange(d);
   if (s.minutes < lo || s.minutes > hi) s.set({ minutes: nightToNoon ? Math.round(d.noon) : Math.min(hi, Math.max(lo, s.minutes)) });
 }
 

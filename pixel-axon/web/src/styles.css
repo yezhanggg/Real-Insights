@@ -1,6 +1,6 @@
 /* VOICE   the Vision REAL look (docs/DESIGN.md in the site): white and clean, violet-600 primary, quiet controls;
            magenta stays only as the data colour for the disagreement layer
-   IDEA    one pale sheet: the drawing fills it, a back pill floats top left, the Pixel REAL mark and a column of
+   IDEA    one pale sheet: the drawing fills it, a back pill floats top left, the CLM mark and a column of
            white cards sit on the right
    TYPE    DM Sans for text and the mark, Space Grotesk for titles (the site's two faces)
    LAYOUT  laptop: drawing fills the left, 312 px column right; phone (<= 900 px): drawing on top, cards below,
@@ -321,3 +321,21 @@ input[type="range"]:focus-visible { outline-offset: 0; border-radius: 8px; }
 .real-card .real-open span { position: absolute; left: 8px; bottom: 8px; padding: 4px 9px; border-radius: 8px; background: rgb(255 255 255 / 0.94); color: var(--violet); font-size: 12.5px; font-weight: 600; }
 .real-card .real-open.on { box-shadow: 0 0 0 2px var(--violet); }
 @media (max-width: 700px) { .real-bar { flex-wrap: wrap; justify-content: center; max-width: calc(100% - 24px); } .real-note { max-width: calc(100% - 36px); } .real-hint { display: none; } }
+
+/* CLM, City Large Model: the mark at the top of the column (App.tsx Wordmark), in the drawing's top right on phones */
+.brand { flex: none; align-self: flex-end; display: grid; grid-template-columns: auto auto; grid-template-rows: auto auto; column-gap: 9px; align-items: center; margin: 14px 2px 0; user-select: none; }
+.brand-glyph { grid-row: 1 / span 2; width: 30px; height: 30px; fill: none; stroke: var(--violet); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+.brand-glyph .lid { fill: var(--violet-tint); }
+.brand-mark { font-family: var(--display); font-size: 23px; line-height: 22px; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); }
+.brand-name { grid-column: 2; font-size: 9.5px; line-height: 14px; font-weight: 600; letter-spacing: 0.15em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+.kicker-brand { font-family: var(--display); font-weight: 700; letter-spacing: 0.06em; }
+@media (max-width: 900px) {
+  .brand { position: absolute; z-index: 20; top: 10px; right: 12px; margin: 0; padding: 5px 11px 5px 8px; border-radius: 14px; background: rgb(255 255 255 / 0.86); box-shadow: 0 0 0 1px var(--rule), 0 2px 10px rgb(76 29 149 / 0.06); backdrop-filter: blur(8px); }
+  .brand-glyph { width: 26px; height: 26px; }
+  .brand-mark { font-size: 19px; line-height: 19px; }
+  .brand-name { font-size: 8.5px; line-height: 12px; }
+}
+/* tablet and phone: the Voxels | 3D model switch takes the full row, like the place switch */
+@media (max-width: 900px) {
+  .controls > .modes { grid-column: 1 / -1; }
+}

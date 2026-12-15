@@ -41,6 +41,15 @@ export type BuildingInfo = {
   year_built?: number | null;
   use?: string | null;
   source?: string | null;
+  market_value?: number | null; // OPA, summed over the footprint's records (tax year of the model build)
+  ground_m?: number | null;
+  // model3d/footprints.py: a building the City footprints miss (absent on City footprints): where its outline came from
+  footprint?: "overture" | "osm" | "lidar" | null;
+  footprint_ref?: string | null; // dataset, release and id of the outline (or how the lidar outline was made)
+  footprint_vintage?: string | null;
+  part_of?: number | null; // index of the City building it is part of (an edge or a court the City outline leaves out)
+  part_of_name?: string | null; // that building's name or address in buildings.json
+  footprint_note?: string | null; // a City footprint edited from the lidar (a taller neighbour's strip moved to it)
 };
 
 /** trees.json, when the model has one: one entry per tree id in trees.glb. */

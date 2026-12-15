@@ -6,21 +6,23 @@ import { buildingRows, buildingTitle } from "../model/format";
 import type { BuildingInfo, ModelInfo } from "../model/info";
 import { type ColorBy, type Look, type Mode, useStore } from "../state";
 import { Seg } from "./Seg";
+import { BuildingCard } from "./BuildingCard";
 
 const n2 = (i: number) => String(i + 1).padStart(2, "0");
 const fmt = (n: number) => n.toLocaleString("en-US");
 
-export function ModeSwitch({ value, busy, onChange }: { value: Mode; busy: boolean; onChange: (m: Mode) => void }) {
+export function ModeSwitch({ value, busy, onChange, onPeek }: { value: Mode; busy: boolean; onChange: (m: Mode) => void; onPeek?: (m: Mode) => void }) {
   return (
     <Seg<Mode>
       id="mode"
       className={"modes" + (busy ? " busy" : "")}
       label="Drawing"
       value={value}
+      onPeek={onPeek}
       options={[
         {
           value: "voxels",
-          title: "The pixel axon: 1.8 m voxels from the photo and lidar",
+          title: "The voxel drawing: 1.8 m voxels from the photo and lidar",
           label: (
             <>
               <svg viewBox="0 0 20 20" aria-hidden="true">
@@ -142,11 +144,11 @@ function LegendView({ legend }: { legend: Legend }) {
   );
 }
 
-/** The look, kept in the address (?look=real) so a link opens the same view. */
+/** The look, kept in the address so a link opens the same view: the real look is the default, ?look=drawing the clay. */
 function setLook(look: Look) {
   useStore.getState().set({ look });
   const url = new URL(location.href);
-  if (look === "real") url.searchParams.set("look", "real");
+  if (look === "drawing") url.searchParams.set("look", "drawing");
   else url.searchParams.delete("look");
   history.replaceState(null, "", url);
 }
@@ -243,29 +245,18 @@ export function PinCard({ buildings }: { buildings: BuildingInfo[] }) {
   const on = pinned != null && mode === "model";
   if (shown == null) return null;
   const b = buildings[shown];
+  // buildings.json's rows show at once; the merged sources (buildings_detail.json) fill the card when loaded
   return (
-    <div className={"pin-card" + (on ? " on" : "")} role="region" aria-label="Pinned building" aria-hidden={!on} onTransitionEnd={() => !on && setShown(null)}>
-      <div className="pin-head">
-        <div>
-          <p className="kicker">Pinned building</p>
-          <h2>{buildingTitle(b, shown)}</h2>
-        </div>
-        <button type="button" className="close small" onClick={() => set({ pinned: null })} aria-label="Unpin (Esc)" title="Unpin (Esc)" tabIndex={on ? 0 : -1}>
-          <svg viewBox="0 0 20 20" aria-hidden="true">
-            <path d="M5 5l10 10M15 5 5 15" />
-          </svg>
-        </button>
-      </div>
-      <dl>
-        {buildingRows(b).map(([k, v]) => (
-          <div key={k}>
-            <dt>{k}</dt>
-            <dd className={v === "not recorded" ? "nd" : undefined}>{v}</dd>
-          </div>
-        ))}
-      </dl>
-      {b?.source && <p className="src">{b.source}</p>}
-    </div>
+    <BuildingCard
+      index={shown}
+      b={b}
+      count={buildings.length}
+      title={buildingTitle(b, shown)}
+      rows={buildingRows(b, shown)}
+      on={on}
+      onClose={() => set({ pinned: null })}
+      onGone={() => setShown(null)}
+    />
   );
 }
 

@@ -30,6 +30,10 @@ export function About({ data, model, initial, onClose }: { data: Data; model: Mo
         <header>
           <div>
             <p className="kicker">
+              <span className="kicker-brand" title="City Large Model">
+                CLM
+              </span>
+              {" · "}
               {data.site.name}
               {data.site.city ? `, ${data.site.city}` : ""}
             </p>

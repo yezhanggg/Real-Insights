@@ -1,3 +1,4 @@
+import { PerformanceMonitor } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { EffectComposer, N8AO, ToneMapping } from "@react-three/postprocessing";
 import { BlendFunction, Effect, ToneMappingMode } from "postprocessing";
@@ -37,6 +38,24 @@ class DitherEffect extends Effect {
   }
 }
 
+// The real look's highlight lift, before the tone map (linear light): sunlit light stone and bright roofs a little
+// brighter, mid-tones and shadows untouched, the stage background (~0.8) untouched; and a little more saturation. Set against the Blender still
+// renders/real-assembled.jpg (without it, the brightest tenth of the city sat about 10 % under it).
+const LIFT = /* glsl */ `
+void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
+  float l = dot(inputColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+  float k = 0.22 * smoothstep(0.22, 0.45, l) * (1.0 - smoothstep(0.55, 0.78, l));
+  // and a touch more colour (the Blender still's saturation is ~15 % higher); greys, like the stage, stay grey
+  vec3 c = max(mix(vec3(l), inputColor.rgb, 1.12), 0.0);
+  outputColor = vec4(c * (1.0 + k), inputColor.a);
+}`;
+
+class LiftEffect extends Effect {
+  constructor() {
+    super("LiftEffect", LIFT, { blendFunction: BlendFunction.NORMAL });
+  }
+}
+
 function Background() {
   const { scene } = useThree();
   useEffect(() => {
@@ -61,10 +80,12 @@ function Effects() {
   const crunch = useStore((s) => s.crunch);
   const real = useStore((s) => s.mode === "model" && s.look === "real");
   const dither = useMemo(() => new DitherEffect(), []);
+  const lift = useMemo(() => new LiftEffect(), []);
   return (
     <EffectComposer multisampling={4}>
-      <N8AO aoRadius={7} distanceFalloff={1.5} intensity={real ? 1.6 : 2.6} quality="medium" halfRes />
+      <N8AO aoRadius={7} distanceFalloff={1.5} intensity={real ? 2.1 : 2.6} quality="medium" halfRes />
       {/* the real look: Khronos PBR Neutral, as the Blender renders */}
+      {real ? <primitive object={lift} /> : <></>}
       {real ? <ToneMapping mode={ToneMappingMode.NEUTRAL} /> : <></>}
       {crunch ? <primitive object={dither} /> : <></>}
     </EffectComposer>
@@ -119,14 +140,17 @@ function Lights() {
   const hemi = useRef<THREE.HemisphereLight>(null);
   const ground = useMemo(() => [new THREE.Color("#8a8f98"), new THREE.Color("#d6d0e4")], []);
   const skyCol = useMemo(() => [new THREE.Color("#ffffff"), new THREE.Color("#c9d9ea"), new THREE.Color("#7d766c")], []);
+  const { scene } = useThree();
   useFrame(() => {
     const s = useStore.getState();
     const m = s.modelIn;
     const real = s.mode === "model" && s.look === "real" ? m : 0; // the real look: a blue sky and the street below
+    // the real look's sky (an HDRI, set by the model scene) lights it instead, once it is in
+    const sky = real && scene.environment ? 1 : 0;
     if (ref.current) ref.current.intensity = 2.2 * (1 - m);
     if (fill.current) fill.current.intensity = (0.35 + 0.2 * m) * (1 - real);
     if (hemi.current) {
-      hemi.current.intensity = 1.1 + 0.35 * m + 0.9 * real;
+      hemi.current.intensity = (1.1 + 0.35 * m + 0.9 * real) * (1 - sky);
       hemi.current.color.copy(skyCol[0]).lerp(skyCol[1], real);
       hemi.current.groundColor.copy(ground[0]).lerp(ground[1], m).lerp(skyCol[2], real);
     }
@@ -142,6 +166,25 @@ function Lights() {
 
 const SHADOWS = { enabled: true, type: THREE.PCFShadowMap };
 
+/** Resolution that keeps the frame rate: when it falls below the display's (under 50 fps on a 60 Hz screen, 60 on a
+ *  120 Hz one), the canvas steps down from its full pixel ratio (at most 1.75) towards 1, and back up when there is
+ *  room; if it keeps flipping, it settles at 1. */
+function AdaptiveDpr() {
+  const setDpr = useThree((s) => s.setDpr);
+  const max = Math.max(1, Math.min(typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1, 1.75));
+  if (max <= 1) return null;
+  return (
+    <PerformanceMonitor
+      factor={1}
+      step={0.25}
+      flipflops={4}
+      bounds={(hz) => (hz > 100 ? [60, 100] : [50, 59])}
+      onChange={({ factor }) => setDpr(1 + (max - 1) * factor)}
+      onFallback={() => setDpr(1)}
+    />
+  );
+}
+
 export function Scene({ data, model }: { data: Data; model: LoadedModel | null }) {
   const mode = useStore((s) => s.mode);
   const size = data.meta.grid.cols * data.meta.grid.voxel_m;
@@ -156,6 +199,7 @@ export function Scene({ data, model }: { data: Data; model: LoadedModel | null }
         gl.localClippingEnabled = true; // the model's Cut
       }}
     >
+      <AdaptiveDpr />
       <Background />
       <Lights />
       <Rig data={data} top={top} />

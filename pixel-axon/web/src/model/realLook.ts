@@ -1,20 +1,36 @@
 // The real look in the live viewer (plan.md, Spec A): the model as the Blender real-look renders show it, but
 // every building still clickable.
-//  - Roofs and ground: the City's 2025 aerial photo as flown (model.json "real"), projected straight down. It
-//    holds its own shadows from the April sun, so it is drawn unlit, like the Blender renders' photo surfaces.
-//  - Walls: the Blender facade shader (blender/real_look.py facade_material) ported to GLSL. Its parameters per
-//    building come from facades.json (model3d/facade.py, the one source both looks read), and its coordinates
-//    per wall (u along the wall, centred on its bays; v above the building's ground) are worked out here, at
-//    load, the way building_attributes() does in Blender. Every facade is inferred, not surveyed.
-//  - Walls are lit by a sun from the photo's own direction, so their light and the photo's shadows agree.
+//  - Roofs and ground: the City's 2025 aerial photo (model.json "real"), projected straight down. As flown (the
+//    default) it holds its own shadows from the April sun, so it is drawn unlit, like the Blender renders' photo
+//    surfaces. With a live sun (the sun tool), the photo's shadows are lifted (model3d/ortho.py) and it is lit by
+//    that sun, with live shadows, and the sky. Close up, the full-resolution tiles stream in (real/assets.ts).
+//  - Walls: the Blender facade shader (blender/real_look.py facade_material) ported to GLSL (real/glsl.ts), its
+//    window grid box-filtered so it stays sharp further out without shimmering; close up, windows are set back in
+//    the wall with rooms behind them (interior mapping) and the masonry takes CC0 textures with relief. Parameters per
+//    building come from facades.json (model3d/facade.py, the one source both looks read); coordinates per wall (u
+//    along the wall, centred on its bays; v above the building's ground) are worked out here, at load, the way
+//    building_attributes() does in Blender. Every facade is inferred, not surveyed.
+//  - Light: a sun from the photo's own direction (so the walls' light and the photo's shadows agree), or the sun tool's
+//    live sun, and a physical sky for that sun (real/sky.ts): image-based light on walls and trees, and what the glass
+//    reflects. Exposed as the Blender renders are: a white roof in full sun sits at 0.92 before the tone map.
+//  - Trees: branching trees with leaf cards (real/trees.ts), one per tree of the layer, sized from it and the measured
+//    canopy; as flown, their shade falls on the photo (real/treeShade.ts), which was flown with the trees bare.
 import * as THREE from "three";
 import { assetUrl, type ModelRef } from "./info";
 import type { LoadedModel } from "./load";
 import { type FeatureUniforms, patchFeature } from "./materials";
+import { blankTexture, loadBitmapTexture, loadDetail, PhotoTiles, type TexInfo, type TilesInfo } from "./real/assets";
+import { COMMON, FACADE, GLASS, ROOM } from "./real/glsl";
+import { PhysicalSky } from "./real/sky";
+import { TreeShade } from "./real/treeShade";
+import { hiddenTreeMaterial, RealTrees, treeSpots } from "./real/trees";
+import { type Canopy, loadCanopy } from "./tools/canopy";
 
 export type RealInfo = {
   photo: string;
   px?: number;
+  tiles?: TilesInfo | null;
+  lift?: { mask: string; ratio: [number, number, number]; haze: [number, number, number] } | null;
   bounds_local: [number, number, number, number]; // west, south, east, north: metres from the box centre
   as_flown?: boolean;
   flown?: string;
@@ -22,6 +38,8 @@ export type RealInfo = {
   source?: string;
   licence?: string;
   facades?: string | null;
+  sky?: Record<string, string> | null; // how the sky is made (real/sky.ts), for the record
+  textures?: Partial<Record<"brick" | "stone" | "concrete", TexInfo>> | null;
 };
 
 type Facade = {
@@ -41,25 +59,83 @@ type Facade = {
   cornice: number;
 };
 
+/** The exposure, as the Blender renders set it (blender/city_model.py): a white level surface in full light under the
+ *  photo's sun (sun + sky) has radiance 0.92 before the tone map. The lights are scaled to it, so the drawing's colours
+ *  and the tools' overlays need no exposure of their own. */
+export const FULL = 0.92;
+/** The share of the sun's light on level ground that comes back off the street and the facades across it onto a
+ *  wall in the shade (what the Blender renders' path tracing gives a street canyon). Sunlit walls also take
+ *  WALL_SUN_BOUNCE more of their direct sun (realBuildingMaterial). */
+export const BOUNCE = 0.06;
+/** A sunlit wall's own sunlight, bounced back to it off the sunlit street and the sunlit faces across (more than one
+ *  bounce, as the Blender renders' path tracing has it): a share of its direct light, so walls in shade are untouched.
+ *  Set against the Blender still (without it, the sunlit walls sat 17 % under it). */
+export const WALL_SUN_BOUNCE = 0.08;
+/** A wall turned away from the sun looks across the street at sunlit faces: their light, warm (brick, limestone),
+ *  up to this many times the street's bounce. Path tracing gives it in Blender; without it north walls, which the
+ *  default view looks at, read muddy. */
+export const FACING_BOUNCE = 2.5;
+
 export type RealLook = {
   info: RealInfo;
   photo: THREE.Texture;
   uniforms: RealUniforms;
   /** per building mesh: the geometry with facade coordinates, and the real-look material for it */
   buildings: { mesh: THREE.Mesh; geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial }[];
-  /** per ground mesh (terrain, roadway, sidewalk): the photo material */
-  ground: { mesh: THREE.Mesh; material: THREE.Material }[];
+  /** a ground mesh's photo material (terrain, roadway, sidewalk), or null for one that keeps its own (the slab's
+   *  cut faces keep their soil). Made once per mesh. */
+  groundMaterial: (mesh: THREE.Mesh) => THREE.Material | null;
+  /** a tree mesh's material in the real look: invisible (still picked); the trees drawn are realTrees'. */
+  treeMaterial: (mesh: THREE.Mesh) => { material: THREE.Material; depth: THREE.Material | null } | null;
+  /** the trees drawn in the real look, made once from the tree layer's meshes (null before they arrive) */
+  realTrees: (meshes: THREE.Mesh[]) => RealTrees | null;
   /** world direction toward the sun the photo was lit by (+X east, +Y up, -Z north) */
   sunDir: THREE.Vector3;
+  /** the sky (prefiltered, already in scene units) */
+  env: THREE.Texture;
+  /** the trees' shade on the photo as flown */
+  treeShade: TreeShade;
+  /** the physical sky: redrawn for a live sun */
+  sky: PhysicalSky;
+  /** the sun's irradiance at normal incidence (the DirectionalLight's intensity) */
+  sunI: number;
+  /** sun + sky on level ground under the photo's sun */
+  eFull: number;
+  /** the full-resolution photo tiles, or null when the model has none */
+  tiles: PhotoTiles | null;
+  /** load the shadow-lift mask (the first time a live sun is asked for) */
+  needLift: () => void;
   styles: Record<string, number>;
 };
 
 export type RealUniforms = {
   uPhoto: { value: THREE.Texture };
   uPhotoBounds: { value: THREE.Vector4 };
+  uTile0: { value: THREE.Texture };
+  uTile1: { value: THREE.Texture };
+  uTile2: { value: THREE.Texture };
+  uTile3: { value: THREE.Texture };
+  uTileSlot: { value: THREE.Vector4[] };
+  uTileGrid: { value: number };
+  uLiftMask: { value: THREE.Texture };
+  uLiftR: { value: THREE.Vector3 };
+  uLiftH: { value: THREE.Vector3 };
+  uLive: { value: number };
+  uAlbedoK: { value: number };
+  uSky: { value: number };
+  uSunW: { value: THREE.Vector3 };
+  uDay: { value: number };
+  uBounce: { value: number }; // sunlight thrown back by the street and the walls across it, on walls (irradiance)
   uFacade: { value: THREE.DataTexture };
   uTint: { value: number }; // Colour by over the real look: 0 = none
-  uSky: { value: number }; // brightness of the reflected sky
+  uDetBrick: { value: THREE.Texture };
+  uDetStone: { value: THREE.Texture };
+  uDetConcrete: { value: THREE.Texture };
+  uDetScale: { value: THREE.Vector3 };
+  uDetailOn: { value: number };
+  uTreeShade: { value: THREE.Texture };
+  uTreeShadeM: { value: THREE.Matrix4 };
+  uTreeShadeOn: { value: number }; // the trees' shade on the photo as flown (real/treeShade.ts)
 };
 
 const FACADE_TEXELS = 6; // per building: [fh gfh ww wh] [sill shop seed bay] [style fseed cornice -] wall frame glass
@@ -73,12 +149,13 @@ export function sunDirection(az: number, el: number): THREE.Vector3 {
 
 const cache = new WeakMap<LoadedModel, Promise<RealLook | null>>();
 
-/** Everything the real look needs, made once per model the first time it is asked for. Null when the model has
- *  no real look (no photo in model.json). */
-export function prepareReal(model: LoadedModel): Promise<RealLook | null> {
+/** Everything the real look needs, made once per model the first time it is asked for. Null when the model has no
+ *  real look (no photo in model.json). The close-up textures and the canopy are optional: without them the walls stay
+ *  smooth and the trees keep the layer's sizes. */
+export function prepareReal(model: LoadedModel, gl: THREE.WebGLRenderer): Promise<RealLook | null> {
   let p = cache.get(model);
   if (!p) {
-    p = build(model);
+    p = build(model, gl);
     p.catch(() => cache.delete(model));
     cache.set(model, p);
   }
@@ -87,21 +164,31 @@ export function prepareReal(model: LoadedModel): Promise<RealLook | null> {
 
 export const hasReal = (ref: ModelRef) => !!(ref.info as { real?: RealInfo | null }).real?.photo;
 
-async function build(model: LoadedModel): Promise<RealLook | null> {
+async function build(model: LoadedModel, gl: THREE.WebGLRenderer): Promise<RealLook | null> {
   const ref = model.ref;
   const info = (ref.info as { real?: RealInfo | null }).real;
   if (!info?.photo) return null;
-  const [photo, facades] = await Promise.all([
-    new THREE.TextureLoader().loadAsync(assetUrl(ref, info.photo)),
+  const aniso = Math.min(8, gl.capabilities.getMaxAnisotropy());
+  const optional = <T,>(p: Promise<T>, what: string) =>
+    p.catch((err) => {
+      console.warn(`real look: no ${what}:`, err);
+      return null;
+    });
+  const tex = info.textures ?? {};
+  const [photo, facades, brick, stone, concrete, canopy] = await Promise.all([
+    loadBitmapTexture(assetUrl(ref, info.photo), true),
     info.facades
       ? fetch(assetUrl(ref, info.facades))
           .then((r) => (r.ok ? r.json() : null))
           .then((j: { buildings?: Facade[] } | null) => j?.buildings ?? [])
           .catch(() => [] as Facade[])
       : Promise.resolve([] as Facade[]),
+    tex.brick ? optional(loadDetail(assetUrl(ref, tex.brick.file), aniso), "brick texture") : Promise.resolve(null),
+    tex.stone ? optional(loadDetail(assetUrl(ref, tex.stone.file), aniso), "stone texture") : Promise.resolve(null),
+    tex.concrete ? optional(loadDetail(assetUrl(ref, tex.concrete.file), aniso), "concrete texture") : Promise.resolve(null),
+    loadCanopy(ref) as Promise<Canopy | null>, // the measured canopy, for the trees' heights and crowns (null if none)
   ]);
-  photo.colorSpace = THREE.SRGBColorSpace;
-  photo.anisotropy = 8;
+  photo.anisotropy = aniso;
   photo.wrapS = photo.wrapT = THREE.ClampToEdgeWrapping;
 
   const n = Math.max(1, model.buildings.length);
@@ -110,25 +197,112 @@ async function build(model: LoadedModel): Promise<RealLook | null> {
   model.buildings.forEach((b, i) => (ground[i] = (b as { ground_m?: number | null }).ground_m ?? 0));
   facades.forEach((f, i) => i < n && (bay[i] = f.bay || 1.75));
   const b = info.bounds_local;
+  const grey = blankTexture();
+  const tiles = info.tiles ? new PhotoTiles(ref.base, info.tiles, b, info.px ?? 4096, blankTexture([0, 0, 0, 255]), aniso) : null;
+  const slots = tiles?.slots;
+  // the sky's light on level ground: the sun's over (sun + sky : sky - 1), the ratio measured on the photo's shadows
+  const sunDir = sunDirection(info.sun.azimuth_deg, info.sun.elevation_deg);
+  const ratio = info.lift ? 0.2126 * info.lift.ratio[0] + 0.7152 * info.lift.ratio[1] + 0.0722 * info.lift.ratio[2] : 3;
+  const kSky = 1 / Math.max(0.2, ratio - 1); // sky over sun, on level ground
+  const sunI = (FULL * Math.PI) / (Math.max(0.05, sunDir.y) * (1 + kSky));
+  const eSun = sunI * Math.max(0.05, sunDir.y);
+  const eSky = eSun * kSky;
+  const sky = new PhysicalSky(gl, sunDir, eSky);
+  const treeShade = new TreeShade(Math.max(...info.bounds_local.map(Math.abs)), model.top);
   const uniforms: RealUniforms = {
     uPhoto: { value: photo },
     uPhotoBounds: { value: new THREE.Vector4(b[0], b[1], b[2], b[3]) },
+    uTile0: slots ? slots[0].tex : { value: grey },
+    uTile1: slots ? slots[1].tex : { value: grey },
+    uTile2: slots ? slots[2].tex : { value: grey },
+    uTile3: slots ? slots[3].tex : { value: grey },
+    uTileSlot: { value: slots ? slots.map((s) => s.slot) : [0, 1, 2, 3].map(() => new THREE.Vector4(-1, -1, 0, 0)) },
+    uTileGrid: { value: info.tiles?.grid ?? 1 },
+    uLiftMask: { value: blankTexture([0, 0, 0, 255]) },
+    uLiftR: { value: new THREE.Vector3(...(info.lift?.ratio ?? [1, 1, 1])) },
+    uLiftH: { value: new THREE.Vector3(...(info.lift?.haze ?? [0, 0, 0])) },
+    uLive: { value: 0 },
+    uAlbedoK: { value: (FULL * Math.PI) / (eSun + eSky) }, // 1: the lifted photo is the albedo
+    uSky: { value: 1 },
+    uSunW: { value: sunDir.clone() },
+    uDay: { value: 1 },
+    uBounce: { value: BOUNCE * eSun },
     uFacade: { value: facadeTexture(facades, n) },
     uTint: { value: 0 },
-    uSky: { value: 1 },
+    uDetBrick: { value: brick ?? grey },
+    uDetStone: { value: stone ?? grey },
+    uDetConcrete: { value: concrete ?? grey },
+    uDetScale: { value: new THREE.Vector3(1 / (tex.brick?.size_m ?? 2), 1 / (tex.stone?.size_m ?? 2), 1 / (tex.concrete?.size_m ?? 2)) },
+    uDetailOn: { value: brick && stone && concrete ? 1 : 0 },
+    uTreeShade: { value: treeShade.target.depthTexture! },
+    uTreeShadeM: { value: treeShade.matrix },
+    uTreeShadeOn: { value: 0 },
+  };
+  let lift: Promise<unknown> | null = null;
+  const needLift = () => {
+    if (lift || !info.lift?.mask) return;
+    lift = loadBitmapTexture(assetUrl(ref, info.lift.mask), false)
+      .then((t) => {
+        t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+        uniforms.uLiftMask.value = t;
+      })
+      .catch((err) => console.warn("real look: no lift mask:", err));
   };
 
-  const buildings = model.features.map((mesh) => {
-    const geometry = facadeGeometry(mesh.geometry, ground, bay);
-    const material = realBuildingMaterial(model.feature, uniforms, (mesh.material as THREE.Material).clippingPlanes ?? []);
-    return { mesh, geometry, material };
-  });
-  const groundLayer = model.layers.find((l) => l.info.id === "ground");
-  const groundMeshes = (groundLayer?.meshes ?? []).filter((m) => m.isMesh && !/ground-side/i.test(m.name) && !/ground-side/i.test((m.material as THREE.Material).name ?? "")); // the slab's cut faces keep their soil
-  const groundMats = groundMeshes.map((mesh) => ({ mesh, material: photoMaterial(uniforms) }));
+  const buildings: RealLook["buildings"] = [];
+  for (const mesh of model.features) {
+    const geometry = await facadeGeometry(mesh.geometry, ground, bay);
+    const src = (mesh.userData.axonDraw ?? mesh.material) as THREE.Material;
+    const material = realBuildingMaterial(model.feature, uniforms, src.clippingPlanes ?? []);
+    buildings.push({ mesh, geometry, material });
+  }
+  const groundMats = new WeakMap<THREE.Mesh, THREE.Material | null>();
+  const groundMaterial = (mesh: THREE.Mesh) => {
+    if (!groundMats.has(mesh)) {
+      const mat = mesh.material as THREE.Material;
+      const side = !mesh.isMesh || Array.isArray(mesh.material) || /ground-side/i.test(mesh.name) || /ground-side/i.test(mat.name ?? "");
+      groundMats.set(mesh, side ? null : photoMaterial(uniforms, !mesh.geometry.attributes.normal));
+    }
+    return groundMats.get(mesh) ?? null;
+  };
+  const treeMats = new WeakMap<THREE.Mesh, { material: THREE.Material; depth: THREE.Material | null } | null>();
+  const treeMaterial = (mesh: THREE.Mesh) => {
+    if (!treeMats.has(mesh)) {
+      const ok = mesh.isMesh && !Array.isArray(mesh.material) && mesh.geometry.attributes.featureId;
+      treeMats.set(mesh, ok ? { material: hidden, depth: null } : null);
+    }
+    return treeMats.get(mesh) ?? null;
+  };
+  const hidden = hiddenTreeMaterial();
+  let trees: RealTrees | null = null;
+  const realTrees = (meshes: THREE.Mesh[]) => {
+    const withIds = meshes.filter((m) => m.isMesh && m.geometry.attributes.featureId);
+    if (trees || !withIds.length) return trees;
+    const src = (withIds[0].userData.axonDraw ?? withIds[0].material) as THREE.Material;
+    const spots = treeSpots(withIds, (i) => model.trees[i]?.species, canopy);
+    trees = new RealTrees(spots, model.instance, src.clippingPlanes ?? []);
+    return trees;
+  };
   const styles: Record<string, number> = {};
   for (const f of facades) styles[f.style] = (styles[f.style] ?? 0) + 1;
-  return { info, photo, uniforms, buildings, ground: groundMats, sunDir: sunDirection(info.sun.azimuth_deg, info.sun.elevation_deg), styles };
+  return {
+    info,
+    photo,
+    uniforms,
+    buildings,
+    groundMaterial,
+    treeMaterial,
+    realTrees,
+    sunDir,
+    env: sky.env,
+    sky,
+    treeShade,
+    sunI,
+    eFull: eSun + eSky,
+    tiles,
+    needLift,
+    styles,
+  };
 }
 
 /** Facade parameters, one row of FACADE_TEXELS float texels per building (colours linear). */
@@ -172,7 +346,14 @@ function facadeTexture(facades: Facade[], n: number): THREE.DataTexture {
  * Attributes: position, featureId, facadeA (u, v, span of whole bays, top of the wall), facadeB (bottom of the
  * wall, kind: 0 roof, 1 wall, 2 underside).
  */
-export function facadeGeometry(src: THREE.BufferGeometry, ground: Float32Array, bay: Float32Array): THREE.BufferGeometry {
+export async function facadeGeometry(src: THREE.BufferGeometry, ground: Float32Array, bay: Float32Array): Promise<THREE.BufferGeometry> {
+  // time-sliced: the work (a few hundred ms for a city) yields to the frame every ~8 ms, so the model keeps moving
+  let slice = performance.now();
+  const breathe = async () => {
+    if (performance.now() - slice < 8) return;
+    await new Promise((r) => setTimeout(r, 0));
+    slice = performance.now();
+  };
   const P = src.attributes.position.array as Float32Array;
   const F = src.attributes.featureId.array as Float32Array;
   const idx = src.index ? (src.index.array as ArrayLike<number>) : null;
@@ -186,6 +367,7 @@ export function facadeGeometry(src: THREE.BufferGeometry, ground: Float32Array, 
   const groupOf = new Map<number, number>();
   const gTan: number[] = []; // tangent (x, z) per group
   for (let t = 0; t < nTri; t++) {
+    if ((t & 2047) === 0) await breathe();
     const a = corner(t, 0);
     const b = corner(t, 1);
     const c = corner(t, 2);
@@ -232,6 +414,7 @@ export function facadeGeometry(src: THREE.BufferGeometry, ground: Float32Array, 
   const vmin = new Float32Array(G).fill(Infinity);
   const vmax = new Float32Array(G).fill(-Infinity);
   for (let t = 0; t < nTri; t++) {
+    if ((t & 2047) === 0) await breathe();
     const g = triGroup[t];
     if (g < 0) continue;
     const gy = ground[triFid[t]];
@@ -264,6 +447,7 @@ export function facadeGeometry(src: THREE.BufferGeometry, ground: Float32Array, 
   const index = new Uint32Array(nTri * 3);
   let nv = 0;
   for (let t = 0; t < nTri; t++) {
+    if ((t & 2047) === 0) await breathe();
     const s = slotOf(t);
     for (let k = 0; k < 3; k++) {
       const key = corner(t, k) * S + s;
@@ -280,6 +464,7 @@ export function facadeGeometry(src: THREE.BufferGeometry, ground: Float32Array, 
   const fa = new Float32Array(nv * 4);
   const fb = new Float32Array(nv * 2);
   for (let t = 0; t < nTri; t++) {
+    if ((t & 2047) === 0) await breathe();
     const g = triGroup[t];
     const fid = triFid[t];
     const gy = ground[fid];
@@ -315,41 +500,52 @@ export function facadeGeometry(src: THREE.BufferGeometry, ground: Float32Array, 
   return out;
 }
 
-// ---------------------------------------------------------------- shaders
-const COMMON = /* glsl */ `
-uniform sampler2D uPhoto;
-uniform vec4 uPhotoBounds;
-uniform float uSky;
-vec3 photoAt(vec2 xz) {
-  vec2 uv = vec2((xz.x - uPhotoBounds.x) / (uPhotoBounds.z - uPhotoBounds.x), (-xz.y - uPhotoBounds.y) / (uPhotoBounds.w - uPhotoBounds.y));
-  return texture2D(uPhoto, clamp(uv, 0.0, 1.0)).rgb;
-}
-float rl_hash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
-float rl_noise(vec3 p) {
-  vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  float a = mix(mix(rl_hash(i), rl_hash(i + vec3(1,0,0)), f.x), mix(rl_hash(i + vec3(0,1,0)), rl_hash(i + vec3(1,1,0)), f.x), f.y);
-  float b = mix(mix(rl_hash(i + vec3(0,0,1)), rl_hash(i + vec3(1,0,1)), f.x), mix(rl_hash(i + vec3(0,1,1)), rl_hash(i + vec3(1,1,1)), f.x), f.y);
-  return mix(a, b, f.z);
-}
-float rl_fbm(vec3 p) { return 0.6 * rl_noise(p) + 0.3 * rl_noise(p * 2.03) + 0.1 * rl_noise(p * 4.1); }
-// the Hue/Saturation/Value node with the hue left alone: saturation and value multiplied
-vec3 rl_hsv(vec3 c, float s, float v) { float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); return max(mix(vec3(l), c, s) * v, 0.0); }
-float rl_bw(float x, float lo, float hi) { return x > lo && x < hi ? 1.0 : 0.0; } // Blender's between()
-// a city sky for the glass to reflect: haze at the horizon, blue above; below it the bright haze band the Blender
-// sky has (city air lit by the sun), fading to the street and other buildings. From above, glass mostly sees that.
-vec3 rl_sky(vec3 d) {
-  vec3 hor = vec3(0.80, 0.80, 0.78);
-  vec3 zen = vec3(0.26, 0.42, 0.68);
-  vec3 low = vec3(0.20, 0.20, 0.20);
-  return uSky * (d.y >= 0.0 ? mix(hor, zen, pow(d.y, 0.55)) : mix(hor * 0.85, low, smoothstep(0.0, 0.7, -d.y)));
-}
+// ---------------------------------------------------------------- materials
+const FACADE_PARS = /* glsl */ `
+uniform sampler2D uFacade;
+uniform float uTint;
+uniform vec3 uHi;
+uniform sampler2D uDetBrick;
+uniform sampler2D uDetStone;
+uniform sampler2D uDetConcrete;
+uniform vec3 uDetScale;
+uniform float uDetailOn;
+varying vec3 vFeat;
+varying float vHi;
+varying vec4 vFA;
+varying vec2 vFB;
+varying vec2 vXZ;
+varying vec3 vWP;
+flat varying int vFidR;
+`;
+const GLOBALS = /* glsl */ `
+float rlRough = 0.8;
+float rlCoat = 0.0;
+vec3 rlRefl = vec3(0.0);
+float rlRoof = 0.0;
+vec3 rlPhoto = vec3(0.0);
+vec3 rlEmit = vec3(0.0);
+vec3 rlGN = vec3(0.0, 1.0, 0.0);
+vec3 rlN = vec3(0.0, 1.0, 0.0);
+float rlNOn = 0.0;
+float rlVis = 1.0; // how much of the sky a surface sees (walls deep in the street canyons see little of it)
+float rlBounce = 0.0; // 1 on walls: light off the sunlit street and facades across it
+uniform float uBounce;
+`;
+/** The shading normal from the facade (texture relief, reveals), world to view. */
+const NORMAL = /* glsl */ `
+#include <normal_fragment_maps>
+if (rlNOn > 0.0) normal = normalize(mix(normal, normalize((viewMatrix * vec4(rlN, 0.0)).xyz), rlNOn));
 `;
 
 /** The buildings in the real look: the feature material's rise, squash, Cut, hover and pin, with the facade on
  *  walls and the photo on roofs. */
 export function realBuildingMaterial(u: FeatureUniforms, r: RealUniforms, clip: THREE.Plane[]) {
   const mat = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.8, metalness: 0, flatShading: true });
-  mat.clippingPlanes = clip;
+  // the Cut's plane is attached only while the Cut is on (setCut): a shader that can discard keeps Apple GPUs from
+  // dropping hidden fragments early, and this shader is the heaviest in the scene
+  mat.userData.clip = clip;
+  mat.clippingPlanes = [];
   mat.clipShadows = true;
   mat.onBeforeCompile = (sh) => {
     patchFeature(sh, u, "real");
@@ -363,192 +559,66 @@ attribute vec2 facadeB;
 varying vec4 vFA;
 varying vec2 vFB;
 varying vec2 vXZ;
+varying vec3 vWP;
 flat varying int vFidR;`,
       )
       .replace(
         "#include <begin_vertex>",
         `#include <begin_vertex>
-vFA = facadeA; vFB = facadeB; vXZ = transformed.xz; vFidR = int(featureId + 0.5);`,
+vFA = facadeA; vFB = facadeB; vXZ = transformed.xz; vWP = transformed; vFidR = int(featureId + 0.5);`,
       );
     sh.fragmentShader = sh.fragmentShader
-      .replace(
-        "#include <common>",
-        `#include <common>
-${COMMON}
-uniform sampler2D uFacade;
-uniform float uTint;
-uniform vec3 uHi;
-varying vec3 vFeat;
-varying float vHi;
-varying vec4 vFA;
-varying vec2 vFB;
-varying vec2 vXZ;
-flat varying int vFidR;
-float rlRough = 0.8;
-float rlCoat = 0.0;
-vec3 rlRefl = vec3(0.0);
-float rlRoof = 0.0;
-vec3 rlPhoto = vec3(0.0);`,
-      )
+      .replace("#include <common>", `#include <common>\n${COMMON}\n${ROOM}\n${FACADE_PARS}\n${GLOBALS}`)
       .replace("#include <color_fragment>", `#include <color_fragment>\n${FACADE}`)
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = rlRough;")
-      .replace(
-        "#include <opaque_fragment>",
-        `{
-  // coated glass: the sky reflected over the interior, more at grazing angles
-  vec3 vdir = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition);
-  vec3 rw = inverseTransformDirection(reflect(-vdir, normal), viewMatrix);
-  float fres = pow(1.0 - clamp(dot(normal, vdir), 0.0, 1.0), 5.0);
-  float coat = clamp(rlCoat + fres * 0.35 * step(0.001, rlCoat), 0.0, 1.0);
-  outgoingLight = mix(outgoingLight, rlRefl * rl_sky(rw), coat);
-  // roofs: the photo as flown (its own light and shadows), unlit
-  outgoingLight = mix(outgoingLight, rlPhoto, rlRoof);
-}
-#include <opaque_fragment>`,
-      );
+      .replace("#include <normal_fragment_maps>", NORMAL)
+      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += rlEmit;")
+      .replace("#include <lights_fragment_maps>", `#include <lights_fragment_maps>\niblIrradiance = iblIrradiance * rlVis * vec3(1.05, 1.0, 0.9) + rlBounce * uBounce * (vec3(1.0, 0.95, 0.88) + ${FACING_BOUNCE.toFixed(2)} * max(0.0, -dot(normalize(rlGN.xz + 1e-5), normalize(uSunW.xz + 1e-5))) * vec3(1.0, 0.93, 0.84));\nradiance *= rlVis;`)
+      .replace("#include <lights_fragment_end>", `#include <lights_fragment_end>\nreflectedLight.directDiffuse *= 1.0 + ${WALL_SUN_BOUNCE.toFixed(3)} * step(0.01, rlBounce) * (1.0 - rlRoof);`)
+      .replace("#include <opaque_fragment>", `${GLASS}\n#include <opaque_fragment>`);
   };
   mat.customProgramCacheKey = () => "axon-real-building";
   return mat;
 }
 
-// The facade (blender/real_look.py facade_material), per fragment. Sets diffuseColor, rlRough, rlCoat, rlRefl,
-// and for roofs rlRoof and rlPhoto.
-const FACADE = /* glsl */ `
-{
-  vec4 p0 = texelFetch(uFacade, ivec2(0, vFidR), 0); // fh gfh ww wh
-  vec4 p1 = texelFetch(uFacade, ivec2(1, vFidR), 0); // sill shop seed bay
-  vec4 p2 = texelFetch(uFacade, ivec2(2, vFidR), 0); // style fseed cornice
-  vec3 cWall = texelFetch(uFacade, ivec2(3, vFidR), 0).rgb;
-  vec3 cFrame = texelFetch(uFacade, ivec2(4, vFidR), 0).rgb;
-  vec3 cGlass = texelFetch(uFacade, ivec2(5, vFidR), 0).rgb;
-  float fh = p0.x, gfh = p0.y, ww = p0.z, wh = p0.w;
-  float sill = p1.x, shopOn = p1.y, seed = p1.z, bay = max(p1.w, 0.1);
-  float st = p2.x, fseed = p2.y, cornice = p2.z;
-  float u = vFA.x, v = vFA.y, uspan = vFA.z, vtop = vFA.w, vbot = vFB.x;
-  float kind = vFB.y;
-  float tint = vHi > 1.5 ? 0.62 : (vHi > 0.5 ? 0.3 : 0.0);
-  if (kind < 0.5) {
-    // a roof: the photo
-    rlRoof = 1.0;
-    rlPhoto = mix(mix(photoAt(vXZ), vFeat, 0.7 * uTint), uHi, tint);
-    diffuseColor.rgb = vec3(0.0);
-  } else {
-    float curtain = abs(st - 5.0) < 0.5 ? 1.0 : 0.0;
-    float garage = abs(st - 6.0) < 0.5 ? 1.0 : 0.0;
-    float brick = abs(st - 0.0) < 0.5 ? 1.0 : 0.0;
-    // bays and floors
-    float cu = u / bay; float ci = floor(cu); float fu = cu - ci;
-    float in_u = (u > 0.0 && u < uspan) ? 1.0 : 0.0;
-    float vc = v - gfh; float cv = vc / fh; float fi = floor(cv); float fv = cv - fi;
-    float fbot = fi * fh + gfh;
-    float wtop = (sill + wh) * fh + fbot;
-    float wbot = sill * fh + fbot;
-    float in_v = (vc > 0.0 && wtop < vtop - 0.45 && wbot > vbot + 0.15 && vtop - vbot > 2.4) ? 1.0 : 0.0;
-    float hw = ww * 0.5;
-    float window = in_u * in_v * rl_bw(fu, 0.5 - hw, 0.5 + hw) * rl_bw(fv, sill, sill + wh);
-    float fw_u = 0.07 / bay; float fw_v = 0.07 / fh;
-    float mid = abs(fu - 0.5) < fw_u * 0.45 && ww > 0.55 ? 1.0 : 0.0;
-    float glass = window * rl_bw(fu, 0.5 - hw + fw_u, 0.5 + hw - fw_u) * rl_bw(fv, sill + fw_v, sill + wh - fw_v) * (1.0 - mid);
-    // storefront
-    float shop = shopOn * rl_bw(v, 0.35, gfh - 0.7) * in_u * rl_bw(fu, 0.06, 0.94);
-    float shopGlass = shop * rl_bw(fu, 0.1, 0.9);
-    // curtain wall
-    float cwMull = (fu < 0.05 / bay || fu > 1.0 - 0.05 / bay) ? 1.0 : 0.0;
-    float cwSpan = fv < 0.16 ? 1.0 : 0.0;
-    float cwGlass = (v > 0.6 && v < vtop - 0.3) ? 1.0 - max(cwMull, cwSpan) : 0.0;
-    float cwFrame = v > 0.6 ? 1.0 - cwGlass : 0.0;
-    float garOpen = window * garage;
-    float isGlass = max(max(glass, shopGlass) * (1.0 - curtain), cwGlass * curtain) * (1.0 - garage);
-    float isFrame = max((window - glass) * (1.0 - curtain), (shop - shopGlass) * (1.0 - curtain));
-    isFrame = clamp(max(isFrame * (1.0 - garage), cwFrame * curtain), 0.0, 1.0);
-    // per window: interiors, blinds
-    float rnd = rl_hash(vec3(ci, fi, seed));
-    float rnd2 = rl_hash(vec3(fi, ci, seed + 0.5));
-    float blind = rnd > 0.82 ? 1.0 : 0.0;
-    vec3 interior = mix(vec3(0.0070, 0.0080, 0.0091), vec3(0.0409, 0.0356, 0.0296), rnd2);
-    interior = mix(interior, vec3(0.6038, 0.5647, 0.4564), blind);
-    float blindV = fv > sill + wh * (1.0 - rnd2 * 0.8) ? 1.0 : 0.0;
-    interior = mix(interior, mix(vec3(0.0070, 0.0080, 0.0091), vec3(0.0232, 0.0194, 0.0159), rnd2), blind * (1.0 - blindV));
-    // a little light deep in the room, so the windows are not black holes from afar
-    interior += vec3(0.012, 0.011, 0.010) * (1.0 - blind);
-    vec3 glassCol = mix(interior, rl_hsv(cGlass, 0.8, 0.45), curtain);
-    // wall: brick or stone, weathering, coping, cornice
-    float fw = max(fwidth(u), fwidth(v)); // metres per pixel: fade fine detail before it shimmers
-    vec3 wallCol = cWall;
-    {
-      float row = floor(v / 0.075);
-      float bx = (u + mod(row, 2.0) * 0.1075) / 0.215;
-      float mort = (fract(bx) * 0.215 < 0.012 || fract(v / 0.075) * 0.075 < 0.012) ? 1.0 : 0.0;
-      vec3 b2 = rl_hsv(cWall, 1.05, 0.82);
-      vec3 bc = mix(mix(cWall, b2, rl_hash(vec3(floor(bx), row, fseed))), vec3(0.479, 0.429, 0.356), mort);
-      vec3 avg = mix(mix(cWall, b2, 0.5), vec3(0.479, 0.429, 0.356), 0.16);
-      wallCol = mix(cWall, mix(bc, avg, smoothstep(0.008, 0.03, fw)), brick);
-    }
-    float stone = rl_fbm(vec3(u * 0.9 * 2.5, v * 0.9 * 2.5, fseed * 7.0));
-    wallCol = mix(wallCol, rl_hsv(cWall, 0.9, 0.82 + stone * 0.3), (1.0 - brick) * 0.25);
-    float joints = fract(v / 0.62) < 0.035 ? 1.0 : 0.0;
-    wallCol = mix(wallCol, rl_hsv(cWall, 1.0, 0.7), joints * (1.0 - brick) * 0.35 * (1.0 - smoothstep(0.01, 0.04, fw)));
-    float streak = rl_fbm(vec3(u * 1.3 * 3.0, v * 0.05 * 3.0, fseed * 5.0));
-    float grime = clamp(streak * 1.6 - 0.55, 0.0, 1.0) * 0.45;
-    float low = clamp(1.0 - v / 3.0, 0.0, 1.0);
-    wallCol = mix(wallCol, rl_hsv(wallCol, 0.85, 0.62), clamp(grime + low * 0.25, 0.0, 1.0));
-    float coping = v > vtop - 0.3 ? 1.0 : 0.0;
-    wallCol = mix(wallCol, rl_hsv(cWall, 0.6, 1.25), coping * (1.0 - curtain));
-    float tall = vtop - vbot > 3.0 ? 1.0 : 0.0;
-    float corn = cornice * tall * rl_bw(v, vtop - 1.1, vtop - 0.3);
-    float cornSh = cornice * tall * rl_bw(v, vtop - 1.45, vtop - 1.1);
-    wallCol = mix(wallCol, rl_hsv(cWall, 0.45, 1.55), corn);
-    wallCol = mix(wallCol, rl_hsv(cWall, 1.0, 0.35), cornSh * 0.8);
-    float belt = cornice * (vc > 0.0 ? 1.0 : 0.0) * (fv < 0.18 / fh ? 1.0 : 0.0);
-    wallCol = mix(wallCol, rl_hsv(cWall, 0.5, 1.3), belt * 0.5);
-    vec3 garCol = rnd > 0.6 ? vec3(0.0844, 0.0844, 0.0844) : vec3(0.0908, 0.0844, 0.0723);
-    wallCol = mix(wallCol, garCol, garOpen);
-    vec3 spanCol = rl_hsv(cGlass, 0.7, 0.55);
-    // window reveals: the head of each opening in shadow
-    float reveal = window * (1.0 - curtain) * (fv > sill + wh - 0.16 / fh ? 1.0 : 0.0);
-    vec3 base = mix(wallCol, cFrame, isFrame);
-    base = mix(base, spanCol, curtain * cwSpan * (1.0 - cwMull));
-    base = mix(base, glassCol, isGlass);
-    base *= 1.0 - 0.45 * reveal;
-    float rough = mix(0.78 + brick * 0.1, 0.45, isFrame);
-    rough = mix(rough, 0.04, isGlass);
-    float panel = rl_hash(vec3(ci, fi, seed + 7.0));
-    float coat = mix(0.16 + rnd * 0.22, 0.5 + panel * 0.25, curtain) * isGlass;
-    vec3 refl = mix(vec3(0.3967, 0.4564, 0.5089), rl_hsv(cGlass, 0.8, 2.4), curtain);
-    // far away, the grid of windows becomes its average, so it never shimmers
-    float far = smoothstep(bay * 0.16, bay * 0.45, fw);
-    float glassShare = mix(clamp(ww * wh, 0.0, 1.0) * in_v * in_u, 0.8, curtain) * (1.0 - garage);
-    vec3 avgCol = mix(mix(wallCol, glassCol, glassShare), cFrame, 0.08);
-    base = mix(base, avgCol, far);
-    rough = mix(rough, mix(0.8, 0.2, glassShare), far);
-    coat = mix(coat, glassShare * mix(0.22, 0.6, curtain), far);
-    if (kind > 1.5) { base = wallCol * 0.8; coat = 0.0; rough = 0.85; }
-    base = mix(base, vFeat, 0.7 * uTint);
-    diffuseColor.rgb = mix(base, uHi, tint);
-    rlRough = rough;
-    rlCoat = coat * (1.0 - tint);
-    rlRefl = refl;
-  }
+/** The Cut on or off for a real-look material (see realBuildingMaterial). */
+export function setCut(mat: THREE.Material, on: boolean) {
+  const clip = mat.userData.clip as THREE.Plane[] | undefined;
+  if (!clip || (mat.clippingPlanes?.length ?? 0) > 0 === on) return;
+  mat.clippingPlanes = on ? clip : [];
+  mat.needsUpdate = true;
 }
-`;
 
-/** The ground in the real look: the photo straight down, unlit (its shadows are the real ones); kerbs and
- *  anything else that is not facing up in plain concrete. */
-export function photoMaterial(r: RealUniforms): THREE.Material {
-  const mat = new THREE.MeshBasicMaterial({ color: "#ffffff" });
+/** The ground in the real look: the photo straight down, as flown (unlit, its shadows are the real ones) or lifted and
+ *  lit by a live sun; kerbs and anything else that is not facing up in plain concrete. */
+export function photoMaterial(r: RealUniforms, flat: boolean): THREE.Material {
+  const mat = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.95, metalness: 0, flatShading: flat });
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, r);
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vP;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvP = transformed;");
-    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>\n${COMMON}\nvarying vec3 vP;`).replace(
-      "#include <map_fragment>",
-      `{
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", `#include <common>\n${COMMON}\nvarying vec3 vP;\nfloat rlRoof = 0.0;\nvec3 rlPhoto = vec3(0.0);`)
+      .replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+{
+  vec2 puv = photoUV(vP.xz);
+  vec2 pdx = dFdx(puv);
+  vec2 pdy = dFdy(puv);
   vec3 n = normalize(cross(dFdx(vP), dFdy(vP)));
-  vec3 side = vec3(0.42, 0.41, 0.39) * (0.8 + 0.2 * rl_noise(vP * 3.0));
-  diffuseColor.rgb *= abs(n.y) > 0.5 ? photoAt(vP.xz) : side;
+  if (abs(n.y) > 0.5) {
+    vec3 ph = photoGrad(puv, pdx, pdy);
+    if (uLive > 0.5) diffuseColor.rgb *= photoAlbedo(ph, puv, pdx, pdy);
+    else { rlRoof = 1.0; rlPhoto = photoLook(ph) * RL_FULL * mix(vec3(1.0), 1.0 / uLiftR, treeShade(vP)); }
+  } else {
+    diffuseColor.rgb *= vec3(0.42, 0.41, 0.39) * (0.8 + 0.2 * rl_noise(vP * 3.0));
+  }
 }`,
-    );
+      )
+      .replace("#include <lights_fragment_maps>", "#include <lights_fragment_maps>\niblIrradiance *= 0.5 * vec3(1.05, 1.0, 0.9);\nradiance *= 0.5;")
+      .replace("#include <opaque_fragment>", "outgoingLight = mix(outgoingLight, rlPhoto, rlRoof);\n#include <opaque_fragment>");
   };
   mat.customProgramCacheKey = () => "axon-real-photo";
   return mat;

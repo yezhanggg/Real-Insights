@@ -2,7 +2,7 @@
 
   web      1.8 m voxels (3 x 3 blocks): data/<site>/out/voxels.bin + meta.json + terrain.bin + naip.jpg,
            copied to web/public/data/<site>/, and web/public/data/sites.json (every baked site, in
-           config.SITES order: the first is the viewer's default)
+           config.SITES order: the first one not "hidden" is the viewer's default)
   blender  0.6 m voxels (native): data/<site>/out/voxels_06.npz
 
 Downsampling: mode of the class, mean of the colours, max of HAG, mean of the DTM.
@@ -283,8 +283,20 @@ def main() -> None:
         if old.exists():
             old.unlink()
             print("removed the old single-site file", old)
-    sites = [{"id": k, "name": v["name"], "city": v["city"]} for k, v in SITES.items()
-             if (WEB_DATA / k / "meta.json").exists()]
+    # "hidden": true keeps a site off the viewer's place switch (and never its default) while ?site=<id> still
+    # opens it. Set it in config.SITES, or by hand in sites.json: a re-bake keeps the flag it finds there.
+    try:
+        was = {s["id"]: s for s in json.loads((WEB_DATA / "sites.json").read_text())}
+    except (OSError, ValueError, KeyError, TypeError):
+        was = {}
+    sites = []
+    for k, v in SITES.items():
+        if not (WEB_DATA / k / "meta.json").exists():
+            continue
+        site = {"id": k, "name": v["name"], "city": v["city"]}
+        if v.get("hidden", was.get(k, {}).get("hidden")):
+            site["hidden"] = True
+        sites.append(site)
     (WEB_DATA / "sites.json").write_text(json.dumps(sites, indent=1) + "\n")
     print("copied to", web, "| sites.json:", [s["id"] for s in sites])
 

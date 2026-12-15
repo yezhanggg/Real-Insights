@@ -122,7 +122,7 @@ diffuseColor.rgb = mix(vFeat, uHi, vHi > 1.5 ? 0.62 : (vHi > 0.5 ? 0.3 : 0.0));`
     ;
 }
 
-function patchInstance(sh: THREE.WebGLProgramParametersWithUniforms, u: InstanceUniforms, ids: boolean) {
+export function patchInstance(sh: THREE.WebGLProgramParametersWithUniforms, u: InstanceUniforms, ids: boolean) {
   Object.assign(sh.uniforms, u);
   sh.vertexShader = squashed(
     sh.vertexShader.replace("#include <common>", `#include <common>\n${SQUASH}\nuniform float uGrow;\n${ids ? "attribute float featureId;" : ""}`).replace(

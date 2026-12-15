@@ -127,7 +127,7 @@ export function RealStage({ model, buildings }: { model: ModelRef; buildings: Bu
       }
       const r = stage.getBoundingClientRect();
       const b = buildings[id];
-      set({ hover: { x: cx - r.left, y: cy - r.top, text: [], head: buildingTitle(b, id), rows: buildingRows(b) } });
+      set({ hover: { x: cx - r.left, y: cy - r.top, text: [], head: buildingTitle(b, id), rows: buildingRows(b, id) } });
     },
     [buildings, set],
   );
@@ -286,8 +286,9 @@ function clamp(v: View, w: number, h: number): View {
   return { s: v.s, x: Math.max(-mx, Math.min(mx, v.x)), y: Math.max(-my, Math.min(my, v.y)) };
 }
 
-/** The side-column card that opens the stage viewer. */
-export function RealCard({ model }: { model: ModelRef }) {
+/** The side-column card that opens the stage viewer. hold: the live model is still downloading, so the thumbnail
+ *  (a full render) waits instead of taking its bandwidth. */
+export function RealCard({ model, hold = false }: { model: ModelRef; hold?: boolean }) {
   const real = useStore((s) => s.real);
   const set = useStore((s) => s.set);
   const views = realViews(model);
@@ -300,7 +301,7 @@ export function RealCard({ model }: { model: ModelRef }) {
         <span className="hint">Blender renders</span>
       </div>
       <button type="button" className={"real-open" + (real ? " on" : "")} onClick={() => set({ real: real ? null : views[0][0] })} aria-pressed={!!real}>
-        {thumb && <img src={assetUrl(model, thumb)} alt="" />}
+        {thumb && <img src={hold ? undefined : assetUrl(model, thumb)} alt="" />}
         <span>{real ? "Back to the live 3D model" : "View the city as a photograph"}</span>
       </button>
     </section>

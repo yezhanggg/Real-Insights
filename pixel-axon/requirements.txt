@@ -11,3 +11,6 @@ planetary-computer
 laspy>=2.5
 lazrs
 opensimplex
+duckdb>=1.1  # model3d/enrich/overture.py: Overture GeoParquet on S3 (httpfs + spatial extensions)
+pvlib>=0.16  # model3d/solar.py, sun_validate.py: SPA sun positions, PVGIS TMY reader
+pysheds>=0.5  # model3d/flood_hand.py: HAND baseline (flood_hand.py shims a numpy 2.4 removal)

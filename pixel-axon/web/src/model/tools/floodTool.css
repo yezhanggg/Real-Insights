@@ -1,0 +1,73 @@
+/* The flood tool's panel in the Tools card: FEMA zones (legend, finding, source) and the water level (slider with
+   named marks, what it reaches). Water blues for the water, the site's violet for controls. */
+.flood-panel { --water: #2563eb; --water-soft: #dbeafe; --water-deep: #1e3a8a; --ring: #ea580c; display: grid; gap: 10px; margin-top: 10px; }
+.flood-sec { display: grid; gap: 7px; }
+.flood-sec + .flood-sec { padding-top: 10px; border-top: 1px solid var(--rule); }
+.flood-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 2px; }
+.flood-head h3 { margin: 0; font-family: var(--display); font-size: 13px; font-weight: 700; letter-spacing: -0.005em; }
+.flood-tag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 999px; background: #fff7ed; box-shadow: inset 0 0 0 1px #fed7aa; color: #9a3412; font-family: "DM Sans", system-ui, sans-serif; font-size: 10px; font-weight: 600; line-height: 1.6; letter-spacing: 0.02em; vertical-align: 1px; }
+.flood-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); cursor: pointer; user-select: none; }
+.flood-toggle input { width: 14px; height: 14px; margin: 0; accent-color: var(--violet); cursor: pointer; }
+
+.flood-legend { list-style: none; margin: 0 2px; padding: 0; display: grid; gap: 3px; }
+.flood-legend li { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; align-items: center; gap: 7px; font-size: 11.5px; line-height: 1.45; }
+.flood-legend .sw { width: 14px; height: 10px; border-radius: 3px; box-shadow: inset 0 0 0 1.5px var(--line, rgb(22 14 43 / 0.15)); }
+.flood-legend .sw.hatch { background-image: repeating-linear-gradient(135deg, var(--fill) 0 2.5px, transparent 2.5px 5px) !important; }
+.flood-legend .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.flood-legend .cnt { color: var(--faint); white-space: nowrap; }
+.flood-legend .sw-ring { width: 14px; height: 10px; border-radius: 4px; box-shadow: inset 0 0 0 2px var(--ring); }
+.flood-legend .sw-bfe { width: 14px; height: 2px; border-radius: 1px; background: var(--water-deep); box-shadow: none; }
+
+.flood-find { margin: 0 2px; font-size: 12.5px; line-height: 1.45; }
+.flood-find b { font-weight: 600; }
+.flood-src { margin: 0 2px; font-size: 11px; line-height: 1.4; color: var(--faint); }
+.flood-src a { color: inherit; }
+
+.flood-level { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 8px; margin: 0 2px; }
+.flood-level .m { font-size: 15px; font-weight: 700; color: var(--water-deep); white-space: nowrap; }
+.flood-level .ft { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.flood-slider { position: relative; margin: 0 2px; }
+.flood-slider input[type="range"] { position: relative; z-index: 1; height: 34px; }
+.flood-slider input[type="range"]::-webkit-slider-runnable-track { background: linear-gradient(90deg, var(--water) var(--fill, 0%), var(--water-soft) var(--fill, 0%)); }
+.flood-slider input[type="range"]::-moz-range-track { background: linear-gradient(90deg, var(--water) var(--fill, 0%), var(--water-soft) var(--fill, 0%)); }
+.flood-slider input[type="range"]::-webkit-slider-thumb { border-color: var(--water); box-shadow: 0 1px 4px rgb(37 99 235 / 0.35); }
+.flood-slider input[type="range"]::-moz-range-thumb { border-color: var(--water); }
+.flood-slider input[type="range"]:active::-webkit-slider-thumb { box-shadow: 0 0 0 6px rgb(37 99 235 / 0.16), 0 1px 4px rgb(37 99 235 / 0.35); }
+.flood-ticks { position: absolute; inset: 0 9px; pointer-events: none; }
+.flood-ticks span { position: absolute; top: 7px; width: 2px; height: 7px; margin-left: -1px; border-radius: 1px; background: var(--water-deep); opacity: 0.45; }
+.flood-ticks span.on { opacity: 1; background: var(--violet); }
+.flood-ticks span.ground { top: 20px; height: 7px; background: #a16207; opacity: 0.7; }
+.flood-axis { display: flex; justify-content: space-between; margin: -6px 2px 0; font-size: 10.5px; color: var(--faint); }
+
+.flood-marks { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px; margin: 0; padding: 0; list-style: none; }
+.flood-marks button { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 6px; min-height: 28px; padding: 4px 8px; border: 0; border-radius: 9px; background: var(--well); box-shadow: inset 0 0 0 1px var(--rule); text-align: left; font-size: 11.5px; line-height: 1.3; cursor: pointer; transition: background 0.15s, box-shadow 0.15s; }
+.flood-marks button:hover { background: #eff6ff; box-shadow: inset 0 0 0 1px #bfdbfe; }
+.flood-marks button[aria-pressed="true"] { background: #eff6ff; box-shadow: inset 0 0 0 1.5px var(--water); }
+.flood-marks .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.flood-marks .el { color: var(--muted); white-space: nowrap; }
+.flood-mark-note { margin: 0 2px; font-size: 11.5px; line-height: 1.4; color: var(--muted); }
+
+.flood-read { margin: 0 2px; font-size: 12.5px; line-height: 1.45; }
+.flood-read b { font-weight: 600; }
+.flood-blds { list-style: none; margin: 0 -4px; padding: 0; display: grid; max-height: 168px; overflow-y: auto; scrollbar-width: thin; }
+.flood-blds button { width: 100%; display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 28px; padding: 3px 6px; border: 0; border-radius: 8px; background: none; text-align: left; font-size: 12px; cursor: pointer; transition: background 0.15s; }
+.flood-blds button:hover { background: var(--violet-soft); }
+.flood-blds button[aria-pressed="true"] { background: var(--violet-tint); }
+.flood-blds .dot { width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--ring); }
+.flood-blds .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.flood-blds .d { color: var(--muted); white-space: nowrap; font-size: 11.5px; }
+.flood-nws { margin: 0 2px; padding: 6px 8px; border-radius: 9px; background: #f8fafc; box-shadow: inset 0 0 0 1px var(--rule); font-size: 11.5px; line-height: 1.4; color: var(--muted); }
+.flood-nws b { color: var(--ink); font-weight: 600; }
+.flood-cap { margin: 0 2px; font-size: 11px; line-height: 1.4; color: var(--faint); }
+.flood-wait { margin: 2px; font-size: 12.5px; color: var(--muted); }
+.flood-blds .nm .n { color: var(--faint); font-size: 11px; }
+
+/* the model switch (Bathtub, River, Rain) and the river switch under it */
+.flood-modes { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; margin: 0 2px; padding: 2px; border-radius: 10px; background: var(--well); box-shadow: inset 0 0 0 1px var(--rule); }
+.flood-modes button { min-height: 28px; padding: 3px 8px; border: 0; border-radius: 8px; background: none; color: var(--muted); font-size: 12px; font-weight: 600; cursor: pointer; transition: background 0.15s, color 0.15s, box-shadow 0.15s; }
+.flood-modes button:hover:not(:disabled) { color: var(--ink); }
+.flood-modes button[aria-pressed="true"] { background: #fff; color: var(--water-deep); box-shadow: 0 1px 3px rgb(22 14 43 / 0.12), inset 0 0 0 1px #bfdbfe; }
+.flood-modes button:disabled { opacity: 0.45; cursor: default; }
+.flood-modes button:focus-visible { outline: 2px solid var(--violet); outline-offset: 1px; }
+.flood-modes.sub { width: fit-content; }
+.flood-modes.sub button { min-height: 24px; font-size: 11.5px; }

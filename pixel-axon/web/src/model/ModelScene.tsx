@@ -1,5 +1,6 @@
 // The 3D model inside the shared canvas: its layers (exploded with the same slider as the voxels), the clay
-// light with soft shadows, layer frames and leader lines, hover and pin on buildings, the Cut and Colour by.
+// light with soft shadows, layer frames and leader lines, hover and pin on buildings, the Cut and Colour by, and
+// the real look (realLook.ts): its sky, haze, live sun, photo tiles and close-up shadows.
 // Everything per frame reads the store directly; no React render per building or per frame.
 import { Line } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
@@ -12,16 +13,24 @@ import { placeAt } from "../scene/Stack";
 import { isSmallScreen, prefersReducedMotion, useStore } from "../state";
 import { buildingColors } from "./colors";
 import { buildingRows, buildingTitle, treeRows, treeTitle } from "./format";
+import { loadDetail } from "./detail";
 import { type LoadedModel, PICK_LAYER } from "./load";
 import { squashY, TREE_PICK } from "./materials";
-import { prepareReal, type RealLook } from "./realLook";
+import { HeightGrid, ShadowFit, visibleSurface } from "./real/view";
+import { PhysicalSky } from "./real/sky";
+import { BOUNCE, prepareReal, type RealLook, setCut } from "./realLook";
+import { ModelTools } from "./tools";
+import { getSunLight } from "./tools/sun";
+import { useSun } from "./tools/sunStore";
 
 const MARGIN = 18; // m between the box and its frame, as in the voxel drawing
 const SUN = new THREE.Vector3(-500, 900, -350).normalize(); // the voxel scene's sun, from the north-west
+const WARM = new THREE.Color(1, 0.97, 0.92);
+const WHITE = new THREE.Color(1, 1, 1);
 const remap = (x: number, a: number, b: number) => Math.min(1, Math.max(0, (x - a) / (b - a)));
 
 export function ModelScene({ model, size }: { model: LoadedModel; size: number }) {
-  const { gl } = useThree();
+  const { gl, camera, scene } = useThree();
   const root = useMemo(() => {
     const g = new THREE.Group();
     g.name = "model";
@@ -31,29 +40,48 @@ export function ModelScene({ model, size }: { model: LoadedModel; size: number }
     return g;
   }, [model, size]);
 
-  // one key light with soft shadows; the shadow map is redrawn only when the model moves
+  // one key light with soft shadows; the shadow map is redrawn only when something it sees changes
+  const res = isSmallScreen ? 2048 : 4096;
   const light = useMemo(() => {
     const l = new THREE.DirectionalLight("#ffffff", 0);
     l.castShadow = true;
-    const res = isSmallScreen ? 2048 : 4096;
     l.shadow.mapSize.set(res, res);
     l.shadow.bias = -0.0003;
     l.shadow.normalBias = 0.4;
     l.shadow.radius = 2.5;
     return l;
-  }, []);
-  useEffect(() => {
+  }, [res]);
+  // the whole box in one shadow map (the drawing look, and the real look from afar)
+  const full = useMemo(() => {
     const half = 0.78 * size + 0.3 * model.top;
+    return { l: -half, r: half, b: -half, t: half };
+  }, [size, model]);
+  const fit = useMemo(() => new ShadowFit(), []);
+  useEffect(() => {
     const c = light.shadow.camera;
-    c.left = c.bottom = -half;
-    c.right = c.top = half;
+    c.left = full.l;
+    c.right = full.r;
+    c.bottom = full.b;
+    c.top = full.t;
     c.near = 10;
     c.far = 8000;
     c.updateProjectionMatrix();
+    fit.reset();
     light.target.position.set(size / 2, model.top * 0.35, size / 2);
     light.position.copy(light.target.position).addScaledVector(SUN, 3000);
     light.target.updateMatrixWorld();
-  }, [light, model, size]);
+  }, [light, model, size, full, fit]);
+  // the model's shaders compiled in parallel while it is still hidden (KHR_parallel_shader_compile), not on its first
+  // frame; layers that arrive later compile when they are first drawn
+  useEffect(() => {
+    gl.compileAsync(root, camera, scene).catch(() => {});
+  }, [gl, root, camera, scene]);
+  // the merged building detail (~0.4 MB gzip) fetched once the model is up, so the hover tooltip has the main
+  // record's use and the merged names before the first pin
+  useEffect(() => {
+    const t = setTimeout(() => void loadDetail(), 3000);
+    return () => clearTimeout(t);
+  }, [model]);
   useEffect(() => {
     gl.shadowMap.autoUpdate = false;
     gl.shadowMap.needsUpdate = true;
@@ -85,46 +113,129 @@ export function ModelScene({ model, size }: { model: LoadedModel; size: number }
 
   // the look: the real look is made the first time it is asked for, then swapped in and out
   const real = useRef<RealLook | null>(null);
+  // scripted look-dev checks (web/tools): the renderer, camera, scene and the real look
+  if (import.meta.env.DEV) (window as unknown as { axon3d?: unknown }).axon3d = { gl, camera, scene, model, real: () => real.current };
+  const haze = useMemo(() => new THREE.Fog(new THREE.Color("#cfd6de"), 2000, 12000), []);
+  // the real look's materials go on (and come off) per mesh; layers that arrive later (progressive loading) are
+  // dressed when they show up
+  const dressed = useRef(0);
+  const dress = useMemo(() => {
+    const layer = (id: string) => model.layers.find((l) => l.info.id === id);
+    const put = (m: THREE.Mesh, material: THREE.Material, depth?: THREE.Material | null) => {
+      if (!("axonDraw" in m.userData)) {
+        m.userData.axonDraw = m.material;
+        m.userData.axonDrawDepth = m.customDepthMaterial;
+      }
+      m.material = material;
+      if (depth) m.customDepthMaterial = depth;
+    };
+    const on = (r: RealLook) => {
+      for (const b of r.buildings) {
+        if (!("axonDrawGeometry" in b.mesh.userData)) b.mesh.userData.axonDrawGeometry = b.mesh.geometry;
+        b.mesh.geometry = b.geometry;
+        put(b.mesh, b.material);
+      }
+      const ground = layer("ground");
+      for (const m of ground?.meshes ?? []) {
+        const mat = r.groundMaterial(m);
+        if (!mat) continue;
+        put(m, mat);
+        if (!ground!.fades.includes(mat)) ground!.fades.push(mat);
+      }
+      const trees = layer("trees");
+      const rt = trees ? r.realTrees(trees.meshes) : null;
+      for (const m of trees?.meshes ?? []) {
+        const t = r.treeMaterial(m);
+        if (t) {
+          put(m, t.material, t.depth);
+          m.userData.axonCast = m.castShadow; // the drawn trees cast instead
+          m.castShadow = false;
+        }
+      }
+      if (rt && trees && rt.group.parent !== trees.group) trees.group.add(rt.group);
+      dressed.current = count();
+    };
+    const off = () => {
+      for (const l of model.layers)
+        for (const m of l.meshes) {
+          if (!("axonDraw" in m.userData)) continue;
+          m.material = m.userData.axonDraw;
+          m.customDepthMaterial = m.userData.axonDrawDepth;
+          if ("axonDrawGeometry" in m.userData) m.geometry = m.userData.axonDrawGeometry;
+          if ("axonCast" in m.userData) m.castShadow = m.userData.axonCast;
+          delete m.userData.axonCast;
+          delete m.userData.axonDraw;
+          delete m.userData.axonDrawDepth;
+          delete m.userData.axonDrawGeometry;
+        }
+      model.layers.find((l) => l.info.id === "trees")?.group.getObjectByName("real-trees")?.removeFromParent();
+      dressed.current = 0;
+    };
+    const count = () => model.layers.reduce((n, l) => n + l.meshes.length, 0);
+    return { on, off, count };
+  }, [model]);
   useEffect(() => {
     let alive = true;
-    const drawing = model.features.map((m) => ({ m, geometry: m.geometry, material: m.material }));
-    const groundLayer = model.layers.find((l) => l.info.id === "ground");
-    const groundDrawing = (groundLayer?.meshes ?? []).map((m) => ({ m, material: m.material }));
-    // trees: the drawing's mint crowns become leaf green in the real look
-    const treeMats = (model.layers.find((l) => l.info.id === "trees")?.meshes ?? [])
-      .flatMap((m) => (Array.isArray(m.material) ? m.material : [m.material]))
-      .filter((x): x is THREE.MeshStandardMaterial => !!(x as THREE.MeshStandardMaterial).color)
-      .map((mat) => ({ mat, color: mat.color.clone() }));
-    const LEAF = new THREE.Color("#5d7a45");
+    // the real look's shaders compiled in parallel before they go on (KHR_parallel_shader_compile), against the scene's
+    // own lights with the sky and haze the real look will have, on stand-ins that are never drawn
+    let compiled = false;
+    const precompile = async (r: RealLook) => {
+      if (compiled) return;
+      compiled = true;
+      const g = new THREE.Group();
+      const add = (geo: THREE.BufferGeometry, mat: THREE.Material) => {
+        const p = new THREE.Mesh(geo, mat);
+        p.frustumCulled = false;
+        g.add(p);
+      };
+      for (const b of r.buildings) add(b.geometry, b.material);
+      for (const l of model.layers)
+        for (const m of l.meshes) {
+          const gm = l.info.id === "ground" ? r.groundMaterial(m) : null;
+          if (gm) add(m.geometry, gm);
+        }
+      const rt = r.realTrees(model.layers.find((l) => l.info.id === "trees")?.meshes ?? []);
+      for (const im of rt?.group.children ?? []) {
+        const s = new THREE.InstancedMesh((im as THREE.InstancedMesh).geometry, (im as THREE.InstancedMesh).material, 1);
+        s.frustumCulled = false;
+        g.add(s);
+      }
+      const keep = [scene.environment, scene.fog] as const;
+      scene.environment = r.env;
+      scene.fog = haze;
+      let wait: Promise<unknown> = Promise.resolve();
+      try {
+        wait = gl.compileAsync(g, camera, scene);
+      } catch (err) {
+        console.warn("real look: precompile", err);
+      }
+      [scene.environment, scene.fog] = keep;
+      await wait.catch(() => {});
+    };
     const apply = async (look: string) => {
       if (look === "real") {
         const st = useStore.getState();
         if (!real.current) st.set({ lookBusy: true });
-        const r = await prepareReal(model).catch((err) => {
+        const r = await prepareReal(model, gl).catch((err) => {
           console.warn("real look:", err);
           return null;
         });
         if (!alive) return;
+        if (!r) return useStore.getState().set({ look: "drawing", lookBusy: false });
+        if (useStore.getState().look === "real") await precompile(r);
+        if (!alive) return;
         useStore.getState().set({ lookBusy: false });
-        if (!r) return useStore.getState().set({ look: "drawing" });
         if (useStore.getState().look !== "real") return;
-        for (const b of r.buildings) {
-          b.mesh.geometry = b.geometry;
-          b.mesh.material = b.material;
-        }
-        for (const g of r.ground) {
-          g.mesh.material = g.material;
-          if (groundLayer && !groundLayer.fades.includes(g.material)) groundLayer.fades.push(g.material);
-        }
-        for (const t of treeMats) t.mat.color.copy(t.color).multiply(LEAF).multiplyScalar(1.6);
+        dress.on(r);
+        scene.environment = r.env;
+        scene.fog = haze;
         real.current = r;
       } else {
-        for (const d of drawing) {
-          d.m.geometry = d.geometry;
-          d.m.material = d.material;
+        dress.off();
+        if (real.current) {
+          scene.environment = null;
+          scene.fog = null;
         }
-        for (const d of groundDrawing) d.m.material = d.material;
-        for (const t of treeMats) t.mat.color.copy(t.color);
         real.current = null;
       }
       sig.current = ""; // redraw the shadows
@@ -141,9 +252,13 @@ export function ModelScene({ model, size }: { model: LoadedModel; size: number }
       unsub();
       if (real.current) void apply("drawing");
     };
-  }, [model]);
+  }, [model, gl, scene, camera, haze, dress]);
 
   const sig = useRef("");
+  const treesKey = useRef(0);
+  const pts = useMemo(() => [] as THREE.Vector3[], []);
+  const grid = useRef<HeightGrid | null>(null);
+  const v2 = useMemo(() => ({ corners: [0, 1, 2, 3].map(() => new THREE.Vector2()), centre: new THREE.Vector2(), dir: new THREE.Vector3(), c: new THREE.Vector3(), t: new THREE.Vector3(), t0: new THREE.Vector3() }), []);
   useFrame((_, dt) => {
     const s = useStore.getState();
     const e = s.explode;
@@ -173,15 +288,118 @@ export function ModelScene({ model, size }: { model: LoadedModel; size: number }
     for (const g of model.ghosts) g.visible = cutOn;
     for (const c of model.caps) c.visible = cutOn;
     const r = real.current;
-    const sun = r ? r.sunDir : SUN;
+    // the sun tool's live sun, else the photo's own sun (real look) or the drawing's
+    const live = getSunLight();
+    const sun = live ? live.dir : r ? r.sunDir : SUN;
     light.position.copy(light.target.position).addScaledVector(sun, 3000);
-    light.intensity = (r ? 6.5 : 2.8) * m;
-    light.castShadow = m > 0.001;
-    if (r) r.uniforms.uTint.value = s.colorBy === "clay" ? 0 : 1;
-    const key = `${e.toFixed(4)}|${m.toFixed(3)}|${cutOn ? cutH.toFixed(2) : "-"}|${s.modelVisible.join()}|${r ? "real" : "drawing"}`;
+    light.intensity = (r ? r.sunI : 2.8) * m * (live ? live.intensity : 1);
+    light.color.copy(r ? WARM : WHITE); // the Blender renders' sun: a touch warm
+    if (r && live) {
+      // a live sun through more or less air than the photo's: dimmer and warmer toward the horizon
+      PhysicalSky.transmittance(sun, v2.t);
+      PhysicalSky.transmittance(r.sunDir, v2.t0);
+      v2.t.divide(v2.t0);
+      const lum = 0.2126 * v2.t.x + 0.7152 * v2.t.y + 0.0722 * v2.t.z;
+      light.intensity *= lum;
+      light.color.setRGB((WARM.r * v2.t.x) / lum, (WARM.g * v2.t.y) / lum, (WARM.b * v2.t.z) / lum);
+    }
+    light.castShadow = m > 0.001 && (!live || live.intensity > 0.001);
+    let fitKey = "full";
+    if (r) {
+      if (dress.count() !== dressed.current) {
+        dress.on(r); // a layer arrived
+        sig.current = "";
+      }
+      for (const b of r.buildings) setCut(b.material, cutOn);
+      const tl = model.layers.find((l) => l.info.id === "trees");
+      const rt = tl ? r.realTrees(tl.meshes) : null;
+      if (rt) {
+        for (const mat of rt.materials) setCut(mat, cutOn);
+        // the trees in view, at the detail the zoom needs
+        const ortho = camera as THREE.OrthographicCamera;
+        const ppm = ortho.isOrthographicCamera ? ortho.zoom * gl.getPixelRatio() : 4;
+        if (rt.update(camera, tl!.group, ppm, e)) treesKey.current++;
+        // with the sun tool's live sun, its trees setting: in leaf, bare (winter) or not casting
+        const tm = live ? useSun.getState().trees : "leaf";
+        if (rt.setMode(tm !== "bare", tm !== "off")) treesKey.current++;
+      }
+      // the sky and haze belong to the model: off while the voxels show
+      const env = m > 0.001 ? r.env : null;
+      if (scene.environment !== env) scene.environment = env;
+      const fog = m > 0.001 ? haze : null;
+      if (scene.fog !== fog) scene.fog = fog;
+      const U = r.uniforms;
+      U.uTint.value = s.colorBy === "clay" ? 0 : 1;
+      // as flown (the photo's own light, unlit) or live sun (the lifted photo, lit, live shadows)
+      U.uLive.value = live ? 1 : 0;
+      if (live) r.needLift();
+      U.uDay.value = live ? live.intensity : 1;
+      // the sky for this sun: what the walls take their sky light from and the glass reflects
+      r.sky.update(sun);
+      // a live sun lower than the photo's: the exposure opens up part of the way, as a camera's would (half the
+      // difference in stops, at most 1.5 stops), so dusk reads darker and warmer without going black
+      let ev = 1;
+      if (live) {
+        const eLive = (light.intensity / Math.max(1e-3, m)) * Math.max(0, sun.y) + r.sky.irradiance;
+        ev = Math.min(2.83, Math.max(1, Math.sqrt(r.eFull / Math.max(1e-3, eLive))));
+        light.intensity *= ev;
+      }
+      U.uBounce.value = (BOUNCE * light.intensity * Math.max(0, sun.y)) / Math.max(1e-3, m);
+      U.uSunW.value.copy(sun);
+      scene.environmentIntensity = ev;
+      // what the view sees (model space hits of a grid of screen rays): the photo tiles under it, and the shadow fit
+      const off = root.position;
+      const assembled = e < 0.002 && m > 0.999;
+      if (assembled && !grid.current) grid.current = new HeightGrid(model.features, size);
+      const seen = assembled && grid.current ? visibleSurface(camera, grid.current, off, pts) : null;
+      if (r.tiles) {
+        const ortho = camera as THREE.OrthographicCamera;
+        const pxPerM = ortho.isOrthographicCamera ? ortho.zoom * gl.getPixelRatio() : 0;
+        if (seen && seen.length && pxPerM > 0) {
+          const xs = seen.map((p) => p.x - off.x);
+          const zs = seen.map((p) => p.z - off.z);
+          const pad = 25;
+          const box = [Math.min(...xs) - pad, Math.min(...zs) - pad, Math.max(...xs) + pad, Math.max(...zs) + pad];
+          v2.corners[0].set(box[0], box[1]);
+          v2.corners[1].set(box[2], box[1]);
+          v2.corners[2].set(box[2], box[3]);
+          v2.corners[3].set(box[0], box[3]);
+          const mid = seen[seen.length >> 1]; // the middle ray's hit
+          v2.centre.set(mid.x - off.x, mid.z - off.z);
+          r.tiles.update(r.tiles.wanted(v2.corners, v2.centre, pxPerM), dt);
+        } else r.tiles.update([], dt);
+      }
+      // close up, the sun's shadow map covers only what is in view (crisper), refitted only when the view leaves it
+      const changed = fit.update(light, seen && seen.length ? seen : null, full, res);
+      const tx = fit.texel;
+      light.shadow.radius = Math.min(4, Math.max(1.5, 0.3 / tx));
+      light.shadow.normalBias = Math.min(0.4, Math.max(0.04, tx * 0.9));
+      light.shadow.bias = -0.00005;
+      fitKey = fit.rect ? `${fit.rect.l.toFixed(1)},${fit.rect.b.toFixed(1)},${(fit.rect.r - fit.rect.l).toFixed(1)}` : "full";
+      if (changed) sig.current = "";
+      // aerial perspective: a light haze with distance from the camera
+      camera.getWorldDirection(v2.dir);
+      v2.c.copy(off).sub(camera.position);
+      const d0 = v2.c.dot(v2.dir);
+      haze.near = d0 - 450;
+      haze.far = d0 + 9000;
+    } else {
+      // the drawing look: the whole box, as it always was
+      if (fit.rect && fit.rect !== full && fit.update(light, null, full, res)) sig.current = "";
+      light.shadow.radius = 2.5;
+      light.shadow.normalBias = 0.4;
+      light.shadow.bias = -0.0003;
+    }
+    const key = `${e.toFixed(4)}|${m.toFixed(3)}|${cutOn ? cutH.toFixed(2) : "-"}|${s.modelVisible.join()}|${r ? "real" : "drawing"}|${sun.x.toFixed(4)},${sun.y.toFixed(4)},${sun.z.toFixed(4)}|${fitKey}|${treesKey.current}`;
     if (key !== sig.current) {
       sig.current = key;
       gl.shadowMap.needsUpdate = true;
+      // as flown, assembled: the leafy trees' shade on the photo (the photo has the buildings' own)
+      const tl = r ? model.layers.find((l) => l.info.id === "trees") : null;
+      const rt = r && tl ? r.realTrees(tl.meshes) : null;
+      const shade = !!(r && rt && !live && e < 0.02 && m > 0.999 && tl!.group.visible && s.modelVisible[model.layers.indexOf(tl!)] !== false);
+      if (r && rt && shade) r.treeShade.render(gl, rt.group, r.sunDir, tl!.group);
+      if (r) r.uniforms.uTreeShadeOn.value = shade ? 1 : 0;
     }
   });
 
@@ -191,8 +409,9 @@ export function ModelScene({ model, size }: { model: LoadedModel; size: number }
       <primitive object={light} />
       <primitive object={light.target} />
       <ModelFrames model={model} size={size} />
-      <ModelPicking model={model} />
+      <ModelPicking model={model} size={size} />
       <PinOutline model={model} />
+      <ModelTools model={model} size={size} />
     </>
   );
 }
@@ -254,7 +473,7 @@ function ModelFrames({ model, size }: { model: LoadedModel; size: number }) {
 /** Hover a building for its figures; click to pin it (Esc or a click on nothing lets go). GPU picking: the buildings
  *  are drawn once more into a single pixel under the pointer, each in a colour that is its index, so the pick sees
  *  the rise, the exploded squash and the Cut exactly as they are drawn. */
-function ModelPicking({ model }: { model: LoadedModel }) {
+function ModelPicking({ model, size }: { model: LoadedModel; size: number }) {
   const { camera, gl, scene } = useThree();
   useEffect(() => {
     const el = gl.domElement;
@@ -346,7 +565,7 @@ function ModelPicking({ model }: { model: LoadedModel }) {
       model.feature.uHover.value = id;
       el.style.cursor = "pointer";
       const b = model.buildings[id];
-      useStore.getState().set({ hover: { ...at, head: buildingTitle(b, id), rows: buildingRows(b) } });
+      useStore.getState().set({ hover: { ...at, head: buildingTitle(b, id), rows: buildingRows(b, id) } });
     };
     const move = (ev: PointerEvent) => {
       if (ev.pointerType === "touch") return; // touch: tap to pin, no hover
@@ -367,7 +586,21 @@ function ModelPicking({ model }: { model: LoadedModel }) {
       const s = useStore.getState();
       if (s.mode !== "model" || s.modelIn < 0.999) return;
       const id = pick(ev);
-      s.set({ pinned: id >= 0 && id < TREE_PICK ? id : null });
+      const hit = id >= 0 && id < TREE_PICK;
+      s.set({ pinned: hit ? id : null, probe: hit || id >= TREE_PICK ? null : groundAt(ev) });
+    };
+    // the probe: where a click on no building meets the ground (model space, the layer's explode lift taken off)
+    const ray = new THREE.Raycaster();
+    const gi = model.layers.findIndex((l) => l.info.id === "ground");
+    const groundAt = (ev: PointerEvent) => {
+      if (gi < 0) return null;
+      const r = el.getBoundingClientRect();
+      ray.setFromCamera(new THREE.Vector2(((ev.clientX - r.left) / r.width) * 2 - 1, -(((ev.clientY - r.top) / r.height) * 2 - 1)), camera);
+      const L = model.layers[gi];
+      const hits = ray.intersectObjects(L.meshes.filter((m) => m.isMesh && m.visible), false);
+      if (!hits.length) return null;
+      const p = hits[0].point;
+      return { x: p.x - size / 2, y: p.y - L.group.position.y, z: p.z - size / 2 };
     };
     el.addEventListener("pointermove", move);
     el.addEventListener("pointerleave", leave);
@@ -386,7 +619,7 @@ function ModelPicking({ model }: { model: LoadedModel }) {
       clearHover();
       target.dispose();
     };
-  }, [camera, gl, scene, model]);
+  }, [camera, gl, scene, model, size]);
   return null;
 }
 

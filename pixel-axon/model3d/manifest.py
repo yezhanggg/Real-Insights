@@ -6,7 +6,7 @@ model.json follows the contract the viewer is built against: site, crs, origin_x
 local origin), ground_min_m, size_m, max_height_m, layers bottom to top (id, label, file, color, count,
 source), renders and credits. A few extra keys (axes, explode, detail per layer, poster) are additive.
 
-real: the live viewer's real look: the aerial photo (a WebP copy) with where it lies and its sun, and facades.json
+real: the live viewer's real look: the aerial photo (overview, close-up tiles, lift mask; model3d/real_assets.py) with where it lies and its sun, facades.json, and the CC0 sky and textures
 (model3d/facade.py, run it first). Absent when the photo has not been made (model3d/ortho.py).
 
 renders: the real look's renders (make model3d-render-real) when all of them are in <out>/renders, with the
@@ -56,28 +56,24 @@ def ids_in(out: Path) -> dict:
             if (out / "renders" / "ids" / f"{Path(f).stem}.bin").exists()}
 
 
-PHOTO_PX = 4096  # the live viewer's copy of the aerial photo: 24 cm a pixel over the 1 km box
-
-
 def web_photo(out: Path, ortho: dict) -> dict | None:
-    """The real look in the live viewer: the City's aerial photo as flown (its own shadows, the April sun), downsized to
-    PHOTO_PX as WebP, and where it lies (bounds in the local frame, metres east and north of the box centre)."""
+    """The real look in the live viewer (model3d/real_assets.py makes the files): the City's aerial photo as flown (its
+    own shadows, the April sun) at 4096 px, its full 8000 px as tiles for close-ups and its shadow-lift mask (for a sun
+    you can move), where it lies (bounds in the local frame, metres east and north of the box centre), how the viewer
+    makes its sky (sky: a physical model, no file) and the CC0 close-up textures."""
     if not ortho:
         return None
-    src = WORK / ortho.get("file_raw", ortho["file"])
-    if not src.exists():
-        return None
-    name = f"photo_{ortho['year']}.webp"
-    dst = out / name
-    if not dst.exists() or dst.stat().st_mtime < src.stat().st_mtime:
-        from PIL import Image  # noqa: PLC0415
+    from real_assets import build  # noqa: PLC0415
 
-        Image.MAX_IMAGE_PIXELS = None
-        Image.open(src).convert("RGB").resize((PHOTO_PX, PHOTO_PX), Image.LANCZOS).save(dst, "WEBP", quality=82, method=6)
-    return {"photo": name, "px": PHOTO_PX, "bounds_local": ortho["bounds_local"], "as_flown": "file_raw" in ortho,
+    keys = build(out, WORK, ortho)
+    if not keys.get("photo"):
+        return None
+    return {"photo": keys["photo"], "px": keys["px"], "tiles": keys.get("tiles"), "lift": keys.get("lift"),
+            "bounds_local": ortho["bounds_local"], "as_flown": "file_raw" in ortho,
             "flown": ortho.get("flown"), "sun": {k: ortho["sun"][k] for k in ("azimuth_deg", "elevation_deg")},
             "source": ortho.get("source"), "licence": ortho.get("licence"),
-            "facades": "facades.json" if (WORK / "facades.json").exists() else None}
+            "facades": "facades.json" if (WORK / "facades.json").exists() else None,
+            "sky": keys.get("sky"), "textures": keys.get("textures")}
 
 
 def load(name: str) -> dict:
@@ -147,9 +143,9 @@ def main() -> None:
          "detail": {"inventory": tst.get("inventory"), "lidar": tst.get("lidar"), "max_height_m": tst.get("max_height_m")}},
         {"id": "buildings", "label": "Buildings", "file": "buildings.glb", "color": "#f4f2ee",
          "count": bst.get("count"),
-         "source": "City of Philadelphia building footprints, roofs from the 2024 lidar (setbacks, spires, sloped roofs), "
-                   "attributes from OPA and OpenStreetMap",
-         "detail": {"sources": bst.get("sources"), "levels": bst.get("levels"), "triangles": bst.get("triangles"),
+         "source": "City of Philadelphia building footprints (plus the buildings they miss, outlined by Overture/OSM or the "
+                   "lidar), roofs from the 2024 lidar (setbacks, spires, sloped roofs), attributes from OPA and OpenStreetMap",
+         "detail": {"sources": bst.get("sources"), "added_footprints": bst.get("added_footprints"), "levels": bst.get("levels"), "triangles": bst.get("triangles"),
                     "feature_attribute": "_FEATURE_ID (uint16) = index into buildings.json"}},
     ]
     model = {
@@ -173,6 +169,7 @@ def main() -> None:
             f"Roofs, terrain and tree heights: USGS 3D Elevation Program lidar, project PA_17County_D24 (flown {dates}), public domain",
             "Building footprints, names and addresses: City of Philadelphia, L&I building footprints (OpenDataPhilly), City of Philadelphia open data terms",
             "Year built, stories, use and market value: City of Philadelphia, Office of Property Assessment (OPA properties), City of Philadelphia open data terms",
+            "Footprints of buildings the City data misses: Overture Maps Foundation buildings (2026-11-18 release; outlines from OpenStreetMap, ODbL 1.0, and Microsoft ML Buildings, ODbL 1.0), else vectorised from the 2024 lidar (model3d/footprints.py)",
             "Streets: City of Philadelphia Streets Department, curbs (drivable pavement); parcels: City of Philadelphia Department of Records, City of Philadelphia open data terms",
             "Trees: Philadelphia Parks & Recreation tree inventory (2026 snapshot), City of Philadelphia open data terms",
             "Underground transit, some building names and levels: © OpenStreetMap contributors, ODbL 1.0 (transit.glb and the OSM-derived fields are available under the ODbL)",

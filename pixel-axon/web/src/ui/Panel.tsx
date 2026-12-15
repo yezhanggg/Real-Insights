@@ -1,4 +1,4 @@
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import type { Data, Site } from "../data";
 import type { BuildingStats } from "../model/colors";
 import type { ModelInfo } from "../model/info";
@@ -241,13 +241,25 @@ export function SiteSwitch({ sites, value, busy, onChange, onPeek }: { sites: Si
   );
 }
 
-/** The controls under the place switch. With a model open, its layers and Display tools take the voxels' place. */
-export function Panel({ data, model, onAbout }: { data: Data; model: { info: ModelInfo; stats: BuildingStats | null } | null; onAbout: () => void }) {
+/** The controls under the place switch. With a model open, its layers and Display tools take the voxels' place.
+ *  tools: more cards (the model's Tools card), placed after Display and before the About link. */
+export function Panel({
+  data,
+  model,
+  onAbout,
+  tools,
+}: {
+  data: Data;
+  model: { info: ModelInfo; stats: BuildingStats | null } | null;
+  onAbout: () => void;
+  tools?: ReactNode;
+}) {
   return (
     <>
       <Explode />
       {model ? <ModelLayers key="layers-m" info={model.info} /> : <Layers key="layers-v" data={data} />}
       <Display key={model ? "display-m" : "display-v"} model={model} />
+      {tools}
       <button type="button" className="about-link" onClick={onAbout}>
         <svg viewBox="0 0 20 20" aria-hidden="true">
           <circle cx="10" cy="10" r="7.25" />

@@ -1,0 +1,29 @@
+{
+ "about": "Raised areas of the 2024 lidar that no City footprint covers (model3d/footprints.py, the same rule as accuracy.py's gaps: more than 2.5 m above the lidar ground, not green in NAIP, more than 1.5 m from any City footprint, at least 25 m²), checked by eye against the City's 2025 aerial photo (3 in, April 2025) and the lidar surface. An area Overture (2026-11-18 release) or OSM covers with a building is added with that outline unless it is listed under exclude. An area neither covers is added with an outline vectorised from the lidar only if it is listed under lidar; the rest are left out (trees, vehicles, cranes and other transients, sheds and street furniture). e/n: metres east/north of the box centre (the gap's centroid, accuracy.json footprints.gaps); matched to the nearest gap within 6 m. Read by model3d/footprints.py.",
+ "reviewed": "2026-12-13",
+ "lidar": [
+  {"e": -462.7, "n": 409.3, "note": "A building at the box's north-west corner, flat roofs at 70-80 m with plant on top (photo: a roof); in neither the City footprints, OSM nor Overture"},
+  {"e": 369.9, "n": 340.3, "note": "A dark flat roof at about 10.5 m enclosed by One City Plaza and its neighbours (photo: a roof, not a court at ground level)"},
+  {"e": -230.8, "n": 89.8, "note": "A flat roof at 14.3 m between footprints (photo: a roof with plant; the dots are dropouts on a dark roof); Overture has a 117 m² OSM outline over a quarter of it"},
+  {"e": 446.2, "n": -69.5, "note": "A strip of roof at 78 m between two City footprints (the roof on either side continues across it)"},
+  {"e": -158.2, "n": -284.3, "note": "An L-shaped roof at about 11.4 m along the south and east edges of Parc Rittenhouse's City footprint"},
+  {"e": -224.5, "n": -341.5, "note": "A roof at about 8 m in the court of The Barclay's block that the City footprints leave open"},
+  {"e": 404.9, "n": 32.3, "note": "A roof at about 4.5 m at the bottom of a light well that the City footprint leaves open (photo: a dark roof inside the building)"},
+  {"e": 335.9, "n": 43.9, "note": "A roof at about 4.4 m at the bottom of a light well that the City footprint leaves open (photo: a dark roof inside the building)"},
+  {"e": 290.5, "n": -145.4, "note": "A dark roof at about 13.6 m between two footprints (photo: a roof; few second returns on the dark surface)"},
+  {"e": -447.0, "n": -437.3, "note": "A one-storey rear building (about 4.1 m) in a back yard (photo: a flat roof next to a tree)"},
+  {"e": 354.9, "n": -469.6, "note": "A roof at 19.8 m over a court that the City footprint leaves open (photo: a flat roof inside the building)"}
+ ],
+ "exclude": [
+  {"e": 10.8, "n": 182.6, "kind": "sidewalk shed", "note": "An L of 4.3 m along the sidewalk around 1635 Market St, seen by one flight line in half of it (photo: a sidewalk shed); Overture's outline of the building takes in 41 %"},
+  {"e": 447.6, "n": 401.1, "kind": "open canopy", "note": "OSM building=roof (way 841538096, in Overture): an open lattice over the street; the lidar sees bars, not a roof"},
+  {"e": 446.0, "n": 391.4, "kind": "open canopy", "note": "The same OSM building=roof lattice (way 841538096)"},
+  {"e": 449.0, "n": 410.1, "kind": "open canopy", "note": "The same OSM building=roof lattice (way 841538096)"},
+  {"e": 299.4, "n": 143.0, "kind": "raised plaza", "note": "A plaza deck 3.9 m above the lidar ground with tables and planters on it (photo), not a building"},
+  {"e": -146.4, "n": -231.0, "kind": "tent or temporary shelter", "note": "A white gabled structure 3.8 m high in a lot (photo: a tent or temporary shelter); in no footprint data"},
+  {"e": 147.7, "n": 197.7, "kind": "trailer or shed", "note": "A long single-storey structure 3.3 m high in a lot (photo: a trailer or shed); in no footprint data"},
+  {"e": -327.7, "n": 259.7, "kind": "crane", "note": "A sparse structure to 149 m over the street, 80 % seen by one flight line: a crane"},
+  {"e": -169.8, "n": 77.2, "kind": "pergola", "note": "A 3.4 m pergola or glazed canopy at a building's corner (photo)"},
+  {"e": 202.7, "n": -41.4, "kind": "uncertain strip", "note": "A 1.5-2 m strip at 65.5 m along a building's east facade, over the sidewalk in the photo: a cornice or a misregistration, not a building"}
+ ]
+}

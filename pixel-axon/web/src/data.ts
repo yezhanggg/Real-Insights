@@ -45,8 +45,9 @@ export type Voxels = {
   misc: Uint8Array; // seed, jit + 128, prob, 0
 };
 
-/** One place in data/sites.json; its files sit in data/<id>/. id "" is the old single-site layout (data/meta.json). */
-export type Site = { id: string; name: string; city: string };
+/** One place in data/sites.json; its files sit in data/<id>/. id "" is the old single-site layout (data/meta.json).
+ *  hidden: kept off the place switch and never the default, but still opened by a link (?site=<id>). */
+export type Site = { id: string; name: string; city: string; hidden?: boolean };
 
 export type Data = {
   site: Site;
@@ -58,6 +59,8 @@ export type Data = {
   photoUrl: string;
   /** Height squash for the exploded stack, in m (0 = none): see squashFor. */
   squash: number;
+  /** A shell: meta.json only, no voxels yet (a place opened straight in its 3D model). */
+  shell?: boolean;
 };
 
 /**
@@ -86,17 +89,28 @@ const ROOT = `${import.meta.env.BASE_URL}data/`;
 // Before sites.json existed the viewer showed this one place from data/ itself.
 const FALLBACK: Site[] = [{ id: "", name: "Mount Washington", city: "Pittsburgh" }];
 
-/** The list of places, first = default. Falls back to the single flat site when sites.json is missing. */
+/** Every place, hidden ones included (the first one not hidden is the default). Falls back to the single flat site
+ *  when sites.json is missing. */
 export async function loadSites(): Promise<Site[]> {
   try {
     const res = await fetch(ROOT + "sites.json");
     if (!res.ok) return FALLBACK;
     const list: unknown = await res.json(); // a dev server answers a missing file with index.html: that throws here
     const ok = Array.isArray(list) ? list.filter((s): s is Site => !!s && typeof s.id === "string" && typeof s.name === "string") : [];
-    return ok.length ? ok.map((s) => ({ ...s, city: s.city ?? "" })) : FALLBACK;
+    return ok.length ? ok.map((s) => ({ id: s.id, name: s.name, city: s.city ?? "", hidden: s.hidden === true })) : FALLBACK;
   } catch {
     return FALLBACK;
   }
+}
+
+/** The place a link asks for (?site=, hidden ones too), else the first one not hidden. */
+export function pickSite(sites: Site[], want: string | null): Site {
+  return sites.find((s) => s.id === want) ?? sites.find((s) => !s.hidden) ?? sites[0];
+}
+
+/** The places the switch offers: the visible ones, and the one on screen if a link opened a hidden one. */
+export function shownSites(sites: Site[], current: string | undefined): Site[] {
+  return sites.filter((s) => !s.hidden || s.id === current);
 }
 
 async function fetchBytes(url: string, onBytes: (n: number) => void): Promise<ArrayBuffer> {
@@ -190,6 +204,43 @@ async function fetchPhoto(url: string): Promise<string> {
 type Progress = (got: number, total: number) => void;
 const cache = new Map<string, Promise<Data>>();
 const watchers = new Map<string, Set<Progress>>();
+const metas = new Map<string, Promise<Meta>>();
+const siteBase = (site: Site) => (site.id ? `${ROOT}${site.id}/` : ROOT);
+
+/** A site's meta.json (15-25 kB), once: the title block, the About sheet and the voxels all start from it. */
+export function loadMeta(site: Site): Promise<Meta> {
+  let p = metas.get(site.id);
+  if (!p) {
+    p = fetch(siteBase(site) + "meta.json").then((res) => {
+      if (!res.ok) throw new Error(`${site.name}: meta.json ${res.status}`);
+      return res.json() as Promise<Meta>;
+    });
+    p.catch(() => metas.delete(site.id));
+    metas.set(site.id, p);
+  }
+  return p;
+}
+
+// a 1 x 1 white pixel: the shell's base plate photo (the plate is never drawn while the voxels are away)
+const BLANK = "data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==";
+const none = (): Voxels => ({ n: 0, cell: new Uint16Array(0), gh: new Uint16Array(0), klass: new Uint8Array(0), color: new Uint8Array(0), misc: new Uint8Array(0) });
+
+/** A place with its meta.json and no voxels: enough for the title block, the About sheet and the camera, so a place
+ *  can open straight in its 3D model while the 8 MB of voxels wait until they are asked for (loadData). */
+export function shellData(site: Site, meta: Meta): Data {
+  return {
+    site,
+    meta,
+    all: none(),
+    ghost: none(),
+    ghostIndex: new Map(),
+    terrain: new Float32Array(meta.terrain.cols * meta.terrain.rows),
+    photoUrl: BLANK,
+    squash: 0,
+    shell: true,
+  };
+}
+
 
 /** Load one site, once: a prefetch on hover and the switch itself share the download, and switching back is instant.
  *  onProgress sees the bytes of the voxels and terrain. */
@@ -208,10 +259,8 @@ export function loadData(site: Site, onProgress?: Progress): Promise<Data> {
 }
 
 async function fetchSite(site: Site, onProgress: (got: number, total: number) => void): Promise<Data> {
-  const BASE = site.id ? `${ROOT}${site.id}/` : ROOT;
-  const res = await fetch(BASE + "meta.json");
-  if (!res.ok) throw new Error(`${site.name}: meta.json ${res.status}`);
-  const meta: Meta = await res.json();
+  const BASE = siteBase(site);
+  const meta = await loadMeta(site);
   const voxBytes = meta.fields.reduce((s, f) => s + f.bytes + ((4 - (f.bytes % 4)) % 4), 0);
   const terBytes = meta.terrain.cols * meta.terrain.rows * 2;
   const total = voxBytes + terBytes;

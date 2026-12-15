@@ -10,6 +10,9 @@ Writes data/<site>/model3d/lidar_<source>.npz:
   dsmax 0.5 m, highest non-noise return (trees)
   bld   0.5 m, highest return classed building (6), NaN where none
   veg   0.5 m, highest return classed vegetation (3, 4, 5), NaN where none
+  top2  0.5 m, swath-confirmed top: each flight line's highest return in the cell, then the second highest of
+        those (NaN where one flight line or none saw the cell). A bird, a helicopter or a passing crane hook
+        is seen by one flight line; a spire, mast or roof by every line that passes over it (accuracy.py)
   dtm   1.0 m, ground (2) and water (9), interpolated and lightly smoothed
 """
 
@@ -42,7 +45,7 @@ FLOAT_GAP = 8.0  # m
 
 def files_for(source: str) -> tuple[list[Path], str | None]:
     if source == "2024":
-        fs = sorted((RAW / "lidar2024").glob("*.laz"))
+        fs = sorted(f for f in (RAW / "lidar2024").glob("*.laz") if " " not in f.name)  # not "x 2.laz" sync copies
         return fs, None  # UTM 18N (NAD83(2011)); treated as the grid CRS, see README
     fs = sorted((config.RAW / "ept" / config.LIDAR_PROJECT).glob("*.laz"))
     return fs, "EPSG:3857"
@@ -70,7 +73,7 @@ def main() -> None:
     classes: dict[int, int] = {}
     t = time.time()
     total = 0
-    all_cell, all_z = [], []  # for the robust surface (third-highest return per cell)
+    all_cell, all_z, all_src = [], [], []  # for the robust surface (third-highest return per cell) and top2
     for f in files:
         with laspy.open(f) as rd:
             for pts in rd.chunk_iterator(4_000_000):
@@ -84,6 +87,7 @@ def main() -> None:
                 ok = (r >= 0) & (r < n) & (c >= 0) & (c < n) & ~np.isin(cls, NOISE)
                 if not ok.any():
                     continue
+                src = np.asarray(pts.point_source_id, np.int32)[ok]  # the flight line
                 r, c, z, cls, e, nn = r[ok], c[ok], z[ok], cls[ok], e[ok], nn[ok]
                 inbox = (np.abs(e) <= 499.5) & (np.abs(nn) <= 499.5)
                 for k, v in zip(*np.unique(cls[inbox], return_counts=True)):
@@ -92,6 +96,7 @@ def main() -> None:
                 cell = r * n + c
                 all_cell.append(cell.astype(np.int32))
                 all_z.append(z)
+                all_src.append(src)
                 np.maximum.at(dsm, cell, z)
                 np.add.at(cnt, cell, 1)
                 b = cls == 6
@@ -132,7 +137,24 @@ def main() -> None:
     # robust surface: the third-highest return of each cell (two stray returns, birds or multipath
     # ghosts, cannot lift it); cells with fewer than three returns keep their highest
     cell_a, z_a = np.concatenate(all_cell), np.concatenate(all_z)
-    del all_cell, all_z
+    src_a = np.concatenate(all_src)
+    del all_cell, all_z, all_src
+    # top2: each flight line's highest return per cell, then the second highest of those
+    order = np.lexsort((z_a, src_a, cell_a))
+    cs2, ss2, zs2 = cell_a[order], src_a[order], z_a[order]
+    del order, src_a
+    last = np.r_[np.flatnonzero((np.diff(cs2) != 0) | (np.diff(ss2) != 0)), len(cs2) - 1]
+    cg, zg = cs2[last], zs2[last]  # one per (cell, flight line): its highest return
+    del cs2, ss2, zs2
+    o2 = np.lexsort((-zg, cg))
+    cg, zg = cg[o2], zg[o2]
+    first_g = np.r_[0, np.flatnonzero(np.diff(cg)) + 1]
+    n_g = np.diff(np.r_[first_g, len(cg)])
+    two = n_g >= 2
+    top2 = np.full(n * n, np.nan, np.float32)
+    top2[cg[first_g[two]]] = zg[first_g[two] + 1]
+    print(f"top2: {two.mean():.1%} of the cells with returns were seen by two or more flight lines")
+    del cg, zg, o2
     order = np.lexsort((-z_a, cell_a))
     cs, zs = cell_a[order], z_a[order]
     del order, cell_a, z_a
@@ -170,6 +192,7 @@ def main() -> None:
     WORK.mkdir(parents=True, exist_ok=True)
     out = WORK / f"lidar_{a.source}.npz"
     np.savez_compressed(out, dsm=dsm_f, dsmax=dsmax, bld=fill(bld), veg=fill(veg), cnt=cnt.reshape(n, n).astype(np.int32),
+                        top2=top2.reshape(n, n),
                         dtm=dtm, fine_res=FINE.res, coarse_res=COARSE.res, pad=PAD)
     meta = {"source": a.source, "files": [f.name for f in files], "points_in_box": total,
             "points_per_m2": round(total / 999 ** 2, 1), "classes": classes}

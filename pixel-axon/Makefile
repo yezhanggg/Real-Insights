@@ -15,6 +15,15 @@
 #                   data/<site>/model3d/renders/, 2400 px copies in renders/real-*.jpg, docs/center-city-{model,aerial}.jpg
 # make model3d-ids  the real renders' ID passes (which building is at each pixel; renders/ids/real-*.bin), so the
 #                   stage viewer can hover and click buildings on them (about 15 s a view)
+# make model3d-enrich  more data on every building (OPA, assessments, sales, permits, violations, zoning, historic,
+#                   OSM, Wikidata, energy, licences, certificates, City status, PWD stormwater, census tract, Overture,
+#                   USA Structures) merged into buildings_detail.json (+ _more.json, loaded with the card's tabs)
+# make model3d-flood   FEMA flood zones and named water levels for the Flood tool (flood.json), then the river
+#                   (connected, with the lab's HAND scored beside it) and rain ponding models with their validation
+#                   (flood_hand.json, flood_grid.bin; needs pysheds and scikit-image in the venv)
+# make model3d-snow    NOAA storms, normals and NASA POWER sky for the Snow tool (snow_climate.json); its melt test
+# make model3d-sun     the Sun tool's measured tree canopy (canopy.png: 2018 land cover, NAIP 2022, 2024 lidar) and a
+#                   typical year of sunlight (solar.json: PVGIS on the NREL NSRDB); model3d-sun-check: its validation
 # make model3d-anim the real look's explode animation (data/<site>/model3d/renders/real-explode.mp4)
 PY ?= .venv/bin/python
 MPY ?= .venv-model/bin/python
@@ -27,7 +36,7 @@ MODEL_SITE ?= center-city
 MODEL_OUT = web/public/data/$(MODEL_SITE)/model
 MODEL_MASTERS = data/$(MODEL_SITE)/model3d/renders
 
-.PHONY: data real sites grid model-env web dev hero preview model3d model3d-fetch model3d-layers model3d-ortho model3d-pack model3d-render model3d-render-real model3d-ids model3d-anim
+.PHONY: data real sites grid model-env web dev hero preview model3d model3d-fetch model3d-layers model3d-ortho model3d-pack model3d-render model3d-render-real model3d-ids model3d-anim model3d-enrich model3d-flood model3d-snow model3d-sun model3d-sun-check
 
 grid:
 	$(PY) prep/01_site.py
@@ -74,6 +83,7 @@ model3d-fetch:
 model3d-layers:
 	SITE=$(MODEL_SITE) $(PY) model3d/lidar.py
 	SITE=$(MODEL_SITE) $(PY) model3d/align.py
+	SITE=$(MODEL_SITE) $(PY) model3d/footprints.py
 	SITE=$(MODEL_SITE) $(PY) model3d/buildings.py
 	SITE=$(MODEL_SITE) $(PY) model3d/ground.py
 	SITE=$(MODEL_SITE) $(PY) model3d/trees.py
@@ -112,3 +122,29 @@ model3d-ids:
 model3d-anim:
 	SITE=$(MODEL_SITE) $(BLENDER) -b -P blender/city_model.py -- --look real --view exploded --anim $(MODEL_MASTERS)/real-explode.mp4 \
 	  --res 1920 1280 --samples 36 --fps 30 --seconds 8
+
+ENRICH = opa assessments sales permits violations zoning historic osm wikidata energy licences certificates city pwd census overture structures
+
+model3d-enrich:
+	SITE=$(MODEL_SITE) $(PY) model3d/buildings.py --attributes
+	SITE=$(MODEL_SITE) $(PY) model3d/enrich_index.py
+	for e in $(ENRICH); do SITE=$(MODEL_SITE) $(PY) model3d/enrich/$$e.py || exit 1; done
+	SITE=$(MODEL_SITE) $(PY) model3d/enrich.py
+
+model3d-flood:
+	SITE=$(MODEL_SITE) $(PY) model3d/flood.py
+	SITE=$(MODEL_SITE) $(PY) model3d/flood_hand.py
+
+model3d-sun:
+	SITE=$(MODEL_SITE) $(PY) model3d/canopy.py
+	SITE=$(MODEL_SITE) $(PY) model3d/solar.py
+
+# needs the dev server on 5252 (cd web && npx vite --port 5252) for the GPU half
+model3d-sun-check:
+	SITE=$(MODEL_SITE) $(PY) model3d/sun_validate.py prep
+	cd web && node tools/validate-sun.mjs
+	SITE=$(MODEL_SITE) $(PY) model3d/sun_validate.py check
+
+model3d-snow:
+	SITE=$(MODEL_SITE) $(PY) model3d/snow_climate.py
+	SITE=$(MODEL_SITE) $(PY) model3d/snow_calibrate.py

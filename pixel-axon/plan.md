@@ -2,6 +2,12 @@
 
 Status: 2026-12-10. "Today" sections describe the code as it is.
 
+**Decided (2026-12-12):**
+- **Name: CLM, City Large Model.** The URL stays /pixel-axon so links keep working.
+- **No floor-by-floor view for now** (P4 and P10 are parked).
+- Mount Washington hidden (`"hidden": true` in sites.json; `?site=mt-washington` still opens it). Center City opens
+  straight in the 3D model, real look.
+
 **Decided (2026-12-10):**
 - **No Google.** No Google Photorealistic 3D Tiles or any other keyed 3D basemap: we build every part ourselves
   from open data.
@@ -513,7 +519,7 @@ Order now: **P1 → P2 → P3 → P4 (floors) → P10 (floor plans)**, then laye
 | **P1** Clickable stills ✅ done 2026-12-10 | ID passes for the 5 real-look views; hover outline and click card in `RealStage` | 20 known buildings pick correctly in every view | 1 session + a few minutes of Blender |
 | **P2** Real look live 🟡 started 2026-12-11 | A1-A5 for the box; facade params shared with Blender; data moved to object storage | Side-by-side checklist passes; 60 fps on M1 Air | 4-6 sessions |
 | **P3** Inspector v2 | B2-B3, `src/core/buildings.ts`, live L&I/OPA, more names, search, deep links | Every card value shows a source; Comcast Center card complete | 3-4 sessions |
-| **P4** Floors | C1-C3, unit matching fix, unit-floor guesses with labels | Floors and units for every building in the box; floor view on phone and desktop | 3-4 sessions |
+| **P4** Floors (parked 2026-12-12) | C1-C3, unit matching fix, unit-floor guesses with labels | Floors and units for every building in the box; floor view on phone and desktop | 3-4 sessions |
 | **P5** Layers and tools | First 10 layers (section 8), measure, sun study, compare, filter | Each layer has a manifest and legend; tools tested | 5-8 sessions |
 | **P6** Live city | SEPTA vehicles, Indego, weather, night look | Trains move in the tunnels within 30 s of real time | 2-3 sessions |
 | **P7** Scale out | Tile pipeline, all of Center City, then all of Philadelphia; globe and fly-in | Whole city streams within budgets (K) | Many sessions + days of compute |
@@ -543,6 +549,20 @@ Still to do for P2: live-sun mode (A1, F3) with the lifted photo; KTX2 photo til
 mapping and baked tiling textures (A2.4, A2.7); instanced leaf-card trees (A3); physical sky, PMREM, cascaded shadows
 (A4); look cross-fade and the night look (A5); the side-by-side checklist on 20 buildings and the M1 Air fps run;
 data out of git (object storage).
+
+### Round 2 (2026-12-12): data, tools, zoom
+
+- **Building data:** ten fetchers in `model3d/enrich/` (OPA, assessment history, sales without names, L&I permits and
+  violations, zoning with cited limits, historic designations, OSM, Wikidata, energy benchmarking), each writing
+  `enrich/<source>.json` from `enrich/_index.geojson`; `model3d/enrich.py` merges them into `buildings_detail.json`
+  (sources table, missing reasons, display names from Wikidata/OSM/City with the winner recorded, hand fixes in
+  `NAME_FIXES`). `make model3d-enrich`. The building card (`ui/BuildingCard.tsx`) shows it in tabs with a source chip on
+  every value. Most of P3 is done this way; live L&I/OPA through `src/core/buildings.ts` is still to do.
+- **Tools card:** Sun (NOAA sun position, live shadows, hours-of-sun on the GPU), Snow (cover and days to melt,
+  modelled), Flood (FEMA NFHL zones, bathtub water level with named gauge levels, flooded buildings). Click the
+  ground for the probe circle: sun, snow and flood at that spot. Methods (all `approved: false`, waiting for the
+  author): `content/methods/sunlight-hours.md`, `snow-persistence.md`, `flood-depth.md`.
+- **Zoom** to 100 px/m toward the pointer; progressive loading (first model frame ~2.3 s, clickable ~4 s on 50 Mbit/s).
 
 ## 16. Risks
 

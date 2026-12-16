@@ -30,6 +30,78 @@ describe('tokens', () => {
     expect(parse('philadelphia')).toBeNull();
     expect(parse('xx/somewhere')).toBeNull();
   });
+  it('reads metro areas, which have no state of their own', () => {
+    expect(parse('metro/pittsburgh')).toEqual({ token: 'metro/pittsburgh', level: 'metro', shard: 'table/metro' });
+    expect(parse(' /Metro/Philadelphia-Camden-Wilmington/ ')).toMatchObject({ token: 'metro/philadelphia-camden-wilmington', level: 'metro' });
+    expect(parse('metro/springfield-il')?.state).toBeUndefined();
+    expect(parse('metro/')).toBeNull();
+    expect(parse('metro/-x')).toBeNull();
+    expect(parse('metro/a b')).toBeNull();
+  });
+});
+
+describe('metro areas', () => {
+  const metro = 'metro/philadelphia-camden-wilmington';
+  it('gives a metro datasheet its sources, its summed figures in words, and the nation as benchmark', async () => {
+    const sheet = await getPlace(data(), metro);
+    expect(sheet.place).toMatchObject({ token: metro, level: 'metro', name: 'Philadelphia-Camden-Wilmington, PA-NJ-DE-MD', qualifier: 'Metro area' });
+    expect(sheet.location).toEqual({ lat: 39.895, lon: -75.312, areaSqmi: 4603.2 });
+    const v = valuesOf(sheet);
+    expect(v.get('median_gross_rent')).toMatchObject({ value: 1428, moeDisplay: '±$7', source: 'acs5', vintage: '2020-2024', status: 'ok' });
+    expect(v.get('median_gross_rent')!.bench).toEqual([{ token: 'us', name: 'United States', value: 1487, display: '$1,487' }]);
+    expect(v.get('population')).toMatchObject({ value: 6329118, source: 'pep', vintage: '2025' });
+    // Jobs and GDP are sums of the metro's counties, and say so.
+    expect(v.get('jobs')).toMatchObject({ value: 2901000, source: 'lodes', note: "Summed from the metro's 11 counties (LEHD LODES, jobs by workplace)." });
+    expect(v.get('gdp')).toMatchObject({ source: 'bea', vintage: '2024', status: 'ok' });
+    expect(v.get('gdp')!.note).toMatch(/Summed from the metro's 11 counties/);
+    // Real GDP growth is not summed: missing, with the reason, never zero.
+    expect(v.get('gdp_growth_yearly')).toMatchObject({ value: null, status: 'missing', missing: 'not_loaded' });
+    expect(v.get('gdp_growth_yearly')!.missingText).toMatch(/chained dollars/);
+    // Values no metro carries say so plainly.
+    expect(v.get('poverty_rate')).toMatchObject({ status: 'missing', missing: 'not_loaded' });
+    expect(sheet.notes.join(' ')).toMatch(/OMB delineated them in July 2023/);
+    for (const s of sheet.sections) for (const x of s.values) if (x.status === 'missing') expect(x.missingText, x.field).toBeTruthy();
+  });
+  it("ranks a metro's counties, towns and tracts, and the nation's metros", async () => {
+    const counties = await rankWithin(data(), metro);
+    expect(counties).toMatchObject({ level: 'county', levels: ['county', 'town', 'zip', 'tract'] });
+    expect(counties.basis).toMatch(/OMB lists in this metro area/);
+    expect(counties.rows.map((r) => r.place.token)).toEqual(['county/42101']);
+    const tracts = await rankWithin(data(), metro, { level: 'tract', field: 'median_gross_rent' });
+    expect(tracts.rows.map((r) => r.place.token)).toEqual(['tract/42101000500', 'tract/42101000403', 'tract/42101000401']);
+    expect(tracts.counts.leftOut).toBe(2);
+    expect(tracts.parentValue).toMatchObject({ value: 1428 });
+    const all = await rankWithin(data(), 'us', { level: 'metro', field: 'median_gross_rent' });
+    expect(all.rows.map((r) => [r.place.token, r.place.qualifier, r.rank])).toEqual([
+      [metro, 'Metro area', 1],
+      ['metro/pittsburgh', 'Metro area', 2],
+    ]);
+  });
+  it('finds a metro by name, and puts it first when asked for one', async () => {
+    const d = data();
+    expect((await searchPlaces(d, 'Pittsburgh'))[0].token).toBe('pa/pittsburgh');
+    expect((await searchPlaces(d, 'Pittsburgh metro'))[0]).toMatchObject({ token: 'metro/pittsburgh', level: 'metro', qualifier: 'Metro area' });
+    expect((await searchPlaces(d, 'philadelphia msa'))[0].token).toBe(metro);
+    expect((await searchPlaces(d, 'Pittsburgh, PA metro'))[0].token).toBe('metro/pittsburgh');
+    expect((await searchPlaces(d, 'Philadelphia NJ metro'))[0].token).toBe(metro);
+    expect((await searchPlaces(d, 'metro/pittsburgh'))[0]).toMatchObject({ token: 'metro/pittsburgh', population: 2421992 });
+    const { topPlaces } = await import('./search.js');
+    expect((await topPlaces(d, undefined, 50, 'metro')).map((h) => h.token)).toEqual([metro, 'metro/pittsburgh']);
+  });
+  it('tells a metro in cards whose every number traces to a cited value', async () => {
+    const s = await buildStory(data(), metro);
+    expect(s.cards[0].id).toBe('cover');
+    for (const c of s.cards) expect({ card: c.id, untraced: untraced(cardText(c), c.cites) }).toEqual({ card: c.id, untraced: [] });
+    expect(s.title).toBe('Philadelphia-Camden-Wilmington, PA-NJ-DE-MD');
+  });
+  it('screens metros, "in a state" meaning any metro reaching into it', async () => {
+    const r = await screenPlaces(data(), { level: 'metro', state: 'nj', filters: [{ field: 'median_gross_rent', min: 1000 }] });
+    expect(r.results.map((x) => x.place.token)).toEqual([metro]);
+    expect(r.results[0].place.qualifier).toBe('Metro area');
+    expect(r.criteria.text).toMatch(/^Metro areas in New Jersey/);
+    const pa = await screenPlaces(data(), { level: 'metro', state: 'pa', filters: [] });
+    expect(pa.coverage.matched).toBe(2);
+  });
 });
 
 describe('getPlace', () => {
@@ -266,7 +338,7 @@ describe('demographics', () => {
       const f = catalog.fields.find((x) => x.id === id);
       expect(f, id).toBeDefined();
       expect(f!.source).toBe('acs5');
-      expect(f!.levels).toEqual(['us', 'region', 'state', 'county', 'town', 'zip', 'tract']);
+      expect(f!.levels).toEqual(['us', 'region', 'state', 'metro', 'county', 'town', 'zip', 'tract']);
     }
   });
   it('never screens or ranks by race, origin, family status or disability', async () => {

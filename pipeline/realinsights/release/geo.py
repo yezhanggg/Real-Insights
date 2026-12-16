@@ -1,7 +1,21 @@
 """Every place in the release: names, tokens, parents, land area and interior points.
 
 Sources: Census Gazetteer files (2024, matching the ACS 2020–2024 geography), cartographic boundary shapes (to put a
-town's interior point in its county and a tract's in its town) and the 2020 ZCTA–county relationship file.
+town's interior point in its county and a tract's in its town) and the 2020 ZCTA–county relationship file. Metro
+areas come from the OMB July 2023 delineation (Census list 1, metropolitan statistical areas only).
+
+Metro values from county or tract figures (for a new source): `metros()` lists every metro and its member counties,
+and `to_metro()` rolls county- or tract-level values up to them. Counts are summed; a share is summed as numerator
+and denominator, then divided (never an average of shares); a metro with any member missing gets None, never zero.
+
+    M = metros()                                          # build_release.py keeps one as Builder.metros
+    units = to_metro({"42101": 690_000, ...}, M)          # county GEOIDs: {"metro/philadelphia-camden-wilmington": n}
+    share = to_metro(renters_burdened, M, den=renters, expected=tracts["GEOID"])   # tract GEOIDs: pass expected=
+    note = metro_note(M, token, "HUD CHAS")               # "Summed from the metro's 11 counties (HUD CHAS)."
+
+`M.of_county` maps a county GEOID ("42003") to its metro token and `M.members` a metro token to its county GEOIDs.
+Put the note in the row's per-value notes (`notes=` in Builder.row), so the datasheet says how the figure was made.
+A published index or score (SVI, the National Risk Index) can't be summed: leave it out of metro rows.
 """
 from __future__ import annotations
 
@@ -57,6 +71,49 @@ def _point_join(points: pd.DataFrame, polys: gpd.GeoDataFrame, key: str) -> pd.S
     return j[key].reindex(points.index)
 
 
+def _place_county(places: pd.DataFrame, cshape: gpd.GeoDataFrame) -> pd.Series:
+    """The county GEOID of each Census place: the county holding its interior point, else the county holding most of
+    its land (cartographic boundaries), else the county nearest its interior point.
+
+    The cartographic county shapes are clipped to the shoreline, so a coastal city's Gazetteer interior point can lie
+    in the water (San Francisco's is in the Pacific, 37.727, -123.032) and match no county; those towns used to be
+    dropped. 23 places in the 2024 Gazetteer, among them San Francisco, Santa Monica, Manhattan Beach, Coronado,
+    Monterey and Portland (Maine). Their interior point (`INTPTLAT`/`INTPTLONG`, where the map flies) is moved, in
+    `places`, to a point on their largest piece of land in that county.
+    """
+    out = _point_join(places, cshape, "GEOID")
+    miss = places.index[out.isna()]
+    if len(miss) == 0:
+        return out
+    sts = sorted(places.loc[miss, "st"].unique())
+    pshape = shapes("place")
+    pshape = pshape[pshape["GEOID"].isin(set(places.loc[miss, "GEOID"]))][["GEOID", "geometry"]].to_crs("EPSG:5070")
+    cs = cshape[cshape["STATEFP"].isin(sts)][["GEOID", "geometry"]].rename(columns={"GEOID": "county"}).to_crs("EPSG:5070")
+    ov = gpd.overlay(pshape, cs, how="intersection", keep_geom_type=True)
+    ov["area"] = ov.geometry.area
+    top = ov.sort_values("area", ascending=False).drop_duplicates("GEOID").set_index("GEOID")
+    best = top["county"]
+    by_geoid = places.loc[miss, "GEOID"].map(best)
+    out.loc[miss] = by_geoid
+    # The interior point is in the water, so the map would fly there: use a point on the place's largest piece of land
+    # in that county instead (San Francisco's own point is past the Farallon Islands, which are part of the city).
+    parts = top.geometry.explode(index_parts=False)
+    largest = parts.groupby(level=0).apply(lambda g: max(g, key=lambda p: p.area))
+    pts = gpd.GeoSeries(largest, crs="EPSG:5070").representative_point().to_crs("EPSG:4326")
+    for i in miss:
+        p = pts.get(places.at[i, "GEOID"])
+        if p is not None:
+            places.at[i, "INTPTLAT"], places.at[i, "INTPTLONG"] = round(p.y, 6), round(p.x, 6)
+    still = by_geoid.index[by_geoid.isna()]
+    if len(still):
+        pts = gpd.GeoDataFrame(places.loc[still, []], geometry=gpd.points_from_xy(places.loc[still, "INTPTLONG"], places.loc[still, "INTPTLAT"]), crs="EPSG:4326").to_crs("EPSG:5070")
+        near = gpd.sjoin_nearest(pts, cs, how="left")
+        near = near[~near.index.duplicated(keep="first")]
+        out.loc[still] = near["county"].reindex(still)
+    log(f"  towns: {len(miss)} places with an interior point off the county shapes placed by land or nearest county")
+    return out
+
+
 class Geo:
     """The place list. `states` limits towns, ZIPs and tracts to some states (the state and U.S. rows are always full)."""
 
@@ -83,7 +140,7 @@ class Geo:
         places["st"] = places["GEOID"].str[:2]
         places = places[places["st"].isin(STATES) & places["st"].map(self.keep)].copy()
         places["acs"] = "place"
-        places["county"] = "county/" + _point_join(places, cshape, "GEOID").fillna("")
+        places["county"] = "county/" + _place_county(places, cshape).fillna("")
         places["incorporated"] = places["FUNCSTAT"].str.strip().isin(["A", "B", "C", "G"]) if "FUNCSTAT" in places else ~places["NAME"].str.endswith(" CDP")
         frames = [places]
         mcd_states = [s for s in STRONG_MCD if self.keep(s)]
@@ -288,3 +345,184 @@ def adjacency(st: str) -> dict[str, list[tuple[str, str]]]:
             out[l[:5]].append((f"tract/{l}", f"tract/{r}"))
     return out
 
+
+
+# ------------------------------------------------------------------ metro areas (OMB July 2023 delineation)
+DELINEATION = "https://www2.census.gov/programs-surveys/metro-micro/geographies/reference-files/2023/delineation-files/list1_2023.xlsx"
+DELINEATION_VINTAGE = "July 2023"
+GAZ_CBSA = "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/{y}_Gazetteer/{y}_Gaz_cbsa_national.zip"
+
+
+def read_xlsx(path) -> list[list[str | None]]:
+    """The first sheet of an .xlsx file as rows of text (a few lines of zip and XML, so the build needs no Excel reader)."""
+    import re
+    import xml.etree.ElementTree as ET
+
+    ns = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+    with zipfile.ZipFile(path) as z:
+        shared = []
+        if "xl/sharedStrings.xml" in z.namelist():
+            for si in ET.fromstring(z.read("xl/sharedStrings.xml")).iter(f"{ns}si"):
+                shared.append("".join(t.text or "" for t in si.iter(f"{ns}t")))
+        sheet = ET.fromstring(z.read("xl/worksheets/sheet1.xml"))
+    rows = []
+    for r in sheet.iter(f"{ns}row"):
+        cells: dict[int, str | None] = {}
+        for c in r.iter(f"{ns}c"):
+            col = 0
+            for ch in re.match(r"[A-Z]+", c.get("r", "A")).group(0):
+                col = col * 26 + ord(ch) - 64
+            v = c.find(f"{ns}v")
+            kind = c.get("t")
+            if kind == "s" and v is not None:
+                val = shared[int(v.text)]
+            elif kind == "inlineStr":
+                val = "".join(t.text or "" for t in c.iter(f"{ns}t"))
+            else:
+                val = v.text if v is not None else None
+            cells[col - 1] = val.strip() if isinstance(val, str) else val
+        rows.append([cells.get(i) for i in range(max(cells) + 1)] if cells else [])
+    return rows
+
+
+class Metros:
+    """Every metropolitan statistical area (OMB July 2023), with its token and member counties.
+
+    rows       one per metro: cbsa (code), token, name (the CBSA title), states ("PA-NJ-DE-MD"), counties (GEOIDs),
+               INTPTLAT, INTPTLONG, ALAND_SQMI (Census Gazetteer)
+    members    metro token -> member county GEOIDs
+    of_county  county GEOID -> metro token
+    """
+
+    def __init__(self, rows: pd.DataFrame):
+        self.rows = rows
+        self.members: dict[str, list[str]] = dict(zip(rows["token"], rows["counties"]))
+        self.of_county: dict[str, str] = {c: t for t, cs in self.members.items() for c in cs}
+        self.by_cbsa: dict[str, str] = dict(zip(rows["cbsa"], rows["token"]))
+        self.cbsa: dict[str, str] = dict(zip(rows["token"], rows["cbsa"]))
+
+    def __len__(self) -> int:
+        return len(self.rows)
+
+
+def metro_tokens(titles: dict[str, str]) -> dict[str, str]:
+    """CBSA code -> token. The slug of the title's names ("Philadelphia-Camden-Wilmington, PA-NJ-DE-MD" ->
+    metro/philadelphia-camden-wilmington); names shared by several metros all take their states (metro/springfield-il,
+    metro/springfield-ma…), and the CBSA code if that still clashes. Sorted by code, so the result never depends on
+    the order of the file."""
+    base = {c: slug(t.split(",")[0]) for c, t in titles.items()}
+    count: dict[str, int] = defaultdict(int)
+    for b in base.values():
+        count[b] += 1
+    tok = {c: (slug(t) if count[base[c]] > 1 else base[c]) for c, t in sorted(titles.items())}
+    seen: dict[str, int] = defaultdict(int)
+    for t in tok.values():
+        seen[t] += 1
+    return {c: f"metro/{t}" if seen[t] == 1 else f"metro/{t}-{c}" for c, t in tok.items()}
+
+
+def metros(year: int | None = None) -> Metros:
+    """The metro areas of the OMB July 2023 delineation (Census list 1; micropolitan areas left out), with the
+    Gazetteer's land area and interior point."""
+    path = download(DELINEATION, RAW / "metro" / "list1_2023.xlsx")
+    rows = read_xlsx(path)
+    head_i = next(i for i, r in enumerate(rows) if r and r[0] == "CBSA Code")
+    head = rows[head_i]
+    data = [dict(zip(head, r)) for r in rows[head_i + 1:] if r and r[0] and str(r[0]).isdigit()]
+    titles: dict[str, str] = {}
+    counties: dict[str, list[str]] = defaultdict(list)
+    for d in data:
+        if d.get("Metropolitan/Micropolitan Statistical Area") != "Metropolitan Statistical Area":
+            continue
+        code = d["CBSA Code"]
+        titles[code] = d["CBSA Title"]
+        counties[code].append(str(d["FIPS State Code"]).zfill(2) + str(d["FIPS County Code"]).zfill(3))
+    tok = metro_tokens(titles)
+    year = year or common.ACS_YEAR
+    gz = download(GAZ_CBSA.format(y=year), RAW / "gaz" / f"{year}_cbsa.zip")
+    with zipfile.ZipFile(gz) as z:
+        name = [n for n in z.namelist() if n.endswith(".txt")][0]
+        g = pd.read_csv(io.BytesIO(z.read(name)), sep="\t", dtype=str, encoding="latin-1")
+    g.columns = [c.strip() for c in g.columns]
+    for c in ("ALAND_SQMI", "INTPTLAT", "INTPTLONG"):
+        g[c] = pd.to_numeric(g[c], errors="coerce")
+    gi = g.set_index("GEOID")
+    out = pd.DataFrame({
+        "cbsa": list(titles),
+        "token": [tok[c] for c in titles],
+        "name": [titles[c] for c in titles],
+        "states": [titles[c].split(",")[-1].strip() for c in titles],
+        "counties": [sorted(set(counties[c])) for c in titles],
+    })
+    for c in ("ALAND_SQMI", "INTPTLAT", "INTPTLONG"):
+        out[c] = out["cbsa"].map(gi[c]) if c in gi else None
+    out = out.sort_values("cbsa").reset_index(drop=True)
+    log(f"  metros: {len(out):,} (OMB {DELINEATION_VINTAGE}), {sum(len(c) for c in out['counties']):,} member counties")
+    return Metros(out)
+
+
+def to_metro(values, metros: Metros, *, den=None, expected=None) -> dict[str, float | None]:
+    """Roll county- or tract-level values up to metro areas: {metro token: number or None}.
+
+    values    {GEOID: number or None}, county (5 digits) or tract (11) GEOIDs; each counts toward its county's metro
+    den       optional {GEOID: number or None}: the metro value is then 100 × sum(values) ÷ sum(den), a share in percent
+    expected  the GEOIDs that must all have a figure (default: every member county, for county GEOIDs; pass the
+              release's tract GEOIDs for tract figures). A metro with any of them missing gets None: missing is never zero.
+    """
+    keys = list(values)
+    if expected is None:
+        if keys and any(len(k) != 5 for k in keys):
+            raise ValueError("to_metro: pass expected= (the GEOIDs that should be there) for values below the county level")
+        expected = [c for cs in metros.members.values() for c in cs]
+    want: dict[str, list[str]] = defaultdict(list)
+    for g in expected:
+        m = metros.of_county.get(str(g)[:5])
+        if m:
+            want[m].append(str(g))
+    out: dict[str, float | None] = {}
+    for m in metros.members:
+        parts = want.get(m, [])
+        nums = [values.get(g) for g in parts]
+        if not parts or any(v is None for v in nums):
+            out[m] = None
+            continue
+        if den is None:
+            out[m] = sum(nums)
+            continue
+        ds = [den.get(g) for g in parts]
+        d = sum(ds) if all(v is not None for v in ds) else None
+        out[m] = round(sum(nums) / d * 100, 1) if d else None
+    return out
+
+
+def metro_note(metros: Metros, token: str, source: str) -> str:
+    n = len(metros.members.get(token, []))
+    return f"Summed from the metro's {n} {'county' if n == 1 else 'counties'} ({source})."
+
+
+def metro_within(metros: Metros, counties: pd.DataFrame, towns: pd.DataFrame, zips: pd.DataFrame, tracts: pd.DataFrame) -> dict[str, dict[str, list[str]]]:
+    """What lies inside each metro, through its member counties: {metro token: {county|town|zip|tract: [tokens]}}.
+
+    county → the counties OMB lists in the metro
+    town   → towns whose county (by interior point, as their parents say) is a member
+    ZIP    → ZIPs whose main county is a member
+    tract  → tracts in a member county
+    Only places in the release (a build of some states lists the loaded ones).
+    """
+    out: dict[str, dict[str, list[str]]] = {m: defaultdict(list) for m in metros.members}
+    have = set(counties["GEOID"])
+    for m, cs in metros.members.items():
+        out[m]["county"] = [f"county/{c}" for c in cs if c in have]
+    for tok, county in zip(towns["token"], towns["county"]):
+        m = metros.of_county.get(county.split("/")[-1])
+        if m:
+            out[m]["town"].append(tok)
+    for tok, parents in zip(zips["token"], zips["parents"]):
+        m = metros.of_county.get(parents[0].split("/")[-1])
+        if m:
+            out[m]["zip"].append(tok)
+    for tok, g in zip(tracts["token"], tracts["GEOID"]):
+        m = metros.of_county.get(g[:5])
+        if m:
+            out[m]["tract"].append(tok)
+    return {m: {lv: sorted(v) for lv, v in kids.items() if v} for m, kids in out.items()}

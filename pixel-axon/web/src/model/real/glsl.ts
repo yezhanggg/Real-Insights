@@ -378,7 +378,9 @@ export const FACADE = /* glsl */ `
 
 /** Glass: the environment reflected over what is behind it, more at grazing angles. Seen from above, a vertical pane
  *  would reflect the pavement under the camera; it is folded up to the band just over the horizon, where the
- *  environment holds the buildings and sky across the street, which is what a tower's glass shows from the air. */
+ *  environment holds the buildings and sky across the street, which is what a tower's glass shows from the air.
+ *  In the real look that environment is the model's own skyline (realism/glassEnv.ts: captured from 30 m over
+ *  Dilworth Park, the sky behind it), so the band holds the real towers around, not the sky's procedural blocks. */
 export const GLASS = /* glsl */ `
 {
   vec3 Vw = inverseTransformDirection(isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition), viewMatrix);

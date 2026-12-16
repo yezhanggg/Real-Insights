@@ -1,28 +1,6 @@
-/* The pinned building's card (BuildingCard.tsx). The Vision REAL look: white, violet-600, DM Sans text, Space
-   Grotesk for names and numbers. Builds on styles.css's .pin-card (position, the open/close transition); every rule
-   is scoped under .bcard, and the ones that override .pin-card use .pin-card.bcard (this file loads before
-   styles.css, so it wins on specificity, not order). Desktop: a 372 px card top left of the drawing, its body
-   scrolls. Phones (<= 700 px): a bottom sheet over the lower part of the drawing; the grip makes it taller. */
-
-.pin-card.bcard {
-  display: flex;
-  flex-direction: column;
-  width: 372px;
-  max-width: calc(100% - 32px);
-  max-height: calc(100% - 80px);
-  padding: 0;
-  overflow: hidden;
-  contain: layout paint;
-}
-.bcard .bc-grip { display: none; }
-.bcard > :not(.bc-body) { flex: none; }
-
-.bcard .bc-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 12px 12px 0 16px; }
-.bcard .bc-title { min-width: 0; }
-.bcard .bc-kicker { margin: 0 0 2px; color: var(--violet); font-size: 10.5px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; }
-.pin-card.bcard h2 { margin: 0; font-family: var(--display); font-size: 18px; font-weight: 700; line-height: 1.2; letter-spacing: -0.01em; overflow-wrap: anywhere; }
-.pin-card.bcard h2 .bc-chip { margin-left: 6px; vertical-align: 2px; }
-.bcard .bc-sub1 { margin: 3px 0 0; min-height: 18px; color: var(--muted); font-size: 12.5px; line-height: 1.4; }
+/* The dossier's dataset sections (ui/dossier/sections/, from the old pinned-building card). The Vision REAL look:
+   white, violet-600, DM Sans text, Space Grotesk for names and numbers. Every rule is scoped under .bcard; the panel
+   adds its own (dossier.css). */
 
 .bcard .bc-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; margin: 10px 16px 0; border-radius: 12px; overflow: hidden; background: var(--rule); box-shadow: 0 0 0 1px var(--rule); }
 .bcard .bc-stats > div { display: grid; padding: 6px 8px 5px; background: var(--violet-soft); }
@@ -50,7 +28,6 @@
 .bcard .bc-h { margin: 12px 0 4px; font-family: var(--display); font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 .bcard .bc-body > .bc-h:first-child { margin-top: 4px; }
 .bcard .bc-h4 { margin: 8px 0 2px; font-size: 12px; font-weight: 600; color: var(--muted); }
-.pin-card.bcard .bc-rows { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; }
 .bcard .bc-row { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; align-items: baseline; gap: 8px; padding: 3px 0; font-size: 12.5px; line-height: 1.4; border-bottom: 1px solid var(--well); }
 .bcard .bc-row:last-child { border-bottom: 0; }
 .bcard .bc-row dt { color: var(--muted); }
@@ -113,26 +90,10 @@
 .bcard .bc-sources .nd { color: var(--faint); font-style: italic; }
 .bcard .bc-sources .bc-gen { background: none; padding: 2px 2px 0; color: var(--faint); font-size: 11px; }
 
-/* tablet: the drawing is on top and narrower; keep the card's width */
-@media (max-width: 900px) {
-  .pin-card.bcard { top: 56px; left: 12px; width: 360px; max-height: calc(100% - 68px); }
-}
-
-/* phones: a bottom sheet over the lower part of the drawing; the grip makes it taller */
+/* phones: the dossier in the bottom sheet, a little tighter */
 @media (max-width: 700px) {
-  .pin-card.bcard { top: auto; bottom: 0; left: 0; right: 0; width: auto; max-width: none; height: 52%; max-height: none; border-radius: 18px 18px 0 0; transform-origin: bottom center; transition: opacity 0.25s, transform 0.35s var(--spring), height 0.3s var(--ease); }
-  .pin-card.bcard.big { height: 88%; }
-  .pin-card.bcard:not(.on) { transform: translateY(24px); }
-  .pin-card.bcard.on { transform: none; }
-  .bcard .bc-grip { display: grid; place-items: center; flex: none; height: 16px; border: 0; background: none; padding: 0; cursor: pointer; }
-  .bcard .bc-grip span { width: 36px; height: 4px; border-radius: 2px; background: var(--violet-ring); }
-  .bcard .bc-head { padding-top: 0; }
-  .pin-card.bcard h2 { font-size: 16px; }
   .bcard .bc-stats { margin-top: 8px; }
   .bcard .bc-stats b { font-size: 15px; }
   .bcard .bc-body { min-height: 0; }
   .bcard .bc-row { grid-template-columns: 84px minmax(0, 1fr) auto; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .pin-card.bcard { transition: opacity 0.2s; }
 }

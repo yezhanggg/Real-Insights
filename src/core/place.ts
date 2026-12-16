@@ -61,6 +61,8 @@ export async function getPlace(data: Data, token: string): Promise<Datasheet> {
   const flags = row.f ?? [];
   if (level === 'tract') notes.push('Tract figures are survey estimates with wide margins of error (± shown, 90% level). Treat small differences between tracts as noise.');
   if (level === 'zip') notes.push('ZIP figures are for the Census ZIP Code Tabulation Area, which approximates the postal ZIP code.');
+  if (level === 'metro')
+    notes.push("A metro area here is a metropolitan statistical area as OMB delineated them in July 2023 (its counties are listed under Within). Survey figures, population estimates and building permits are the Census's own for the metro; jobs, GDP and personal income are summed from its counties, and each of those says so.");
   if (flags.includes('special_use')) notes.push('This is a special land-use tract (a park, airport, campus or institution) with few or no households; its figures are not comparable with neighborhoods.');
   if (flags.includes('small_population')) notes.push(`Few residents live in this ${LEVEL_LABEL[level].toLowerCase()}, so its survey figures are especially uncertain.`);
   if (sections.some((s) => s.values.some((v) => v.basis))) notes.push('Some figures come from a larger place because the source does not publish them here; each one says so.');

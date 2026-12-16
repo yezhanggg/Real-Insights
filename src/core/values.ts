@@ -140,7 +140,8 @@ export class Data {
   search = () => this.load<SearchIndex>('search');
   screenIndex = (level: Level) => this.load<ScreenIndex>(`screen/${level}`);
   tilesIndex = () => this.load<TilesIndex>('tiles/index');
-  within = (fips: string) => this.load<WithinFile>(`within/${fips}`);
+  /** A state's file by FIPS ("42"), or a metro's by its token ("metro/pittsburgh"). */
+  within = (key: string) => this.load<WithinFile>(`within/${key}`);
   owners = (countyFips: string) => this.load<OwnersFile>(`owners/${countyFips}`);
 
   async row(token: string): Promise<{ row: Row; shard: TableShard } | null> {
@@ -170,6 +171,8 @@ export class Data {
 }
 
 export function refOf(row: Row, level: Level): PlaceRef {
+  // A metro area may cross state lines; its name already ends with its states ("Philadelphia-Camden-Wilmington, PA-NJ-DE-MD").
+  if (level === 'metro') return { token: row.t, name: row.n, level, qualifier: 'Metro area' };
   const st = row.p.find((x) => /^[a-z]{2}$/.test(x));
   const state = level === 'state' ? undefined : st ? stateName(st) : undefined;
   const qualifier = row.w && state ? `${row.w}, ${state}` : state;

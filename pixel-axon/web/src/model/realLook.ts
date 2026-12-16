@@ -18,7 +18,7 @@
 import * as THREE from "three";
 import { assetUrl, type ModelRef } from "./info";
 import type { LoadedModel } from "./load";
-import { type FeatureUniforms, patchFeature } from "./materials";
+import { type FeatureUniforms, ghostable, ghostKey, patchFeature } from "./materials";
 import { blankTexture, loadBitmapTexture, loadDetail, PhotoTiles, type TexInfo, type TilesInfo } from "./real/assets";
 import { COMMON, FACADE, GLASS, ROOM } from "./real/glsl";
 import { PhysicalSky } from "./real/sky";
@@ -199,7 +199,7 @@ async function build(model: LoadedModel, gl: THREE.WebGLRenderer): Promise<RealL
   facades.forEach((f, i) => i < n && (bay[i] = f.bay || 1.75));
   const b = info.bounds_local;
   const grey = blankTexture();
-  const tiles = info.tiles ? new PhotoTiles(ref.base, info.tiles, b, info.px ?? 4096, blankTexture([0, 0, 0, 255]), aniso) : null;
+  const tiles = info.tiles ? new PhotoTiles(ref.base, info.tiles, b, info.px ?? 4096, blankTexture([0, 0, 0, 255]), aniso, gl) : null;
   const slots = tiles?.slots;
   // the sky's light on level ground: the sun's over (sun + sky : sky - 1), the ratio measured on the photo's shadows
   const sunDir = sunDirection(info.sun.azimuth_deg, info.sun.elevation_deg);
@@ -579,7 +579,8 @@ vFA = facadeA; vFB = facadeB; vXZ = transformed.xz; vWP = transformed; vFidR = i
       .replace("#include <lights_fragment_end>", `#include <lights_fragment_end>\nreflectedLight.directDiffuse *= 1.0 + ${WALL_SUN_BOUNCE.toFixed(3)} * step(0.01, rlBounce) * (1.0 - rlRoof);`)
       .replace("#include <opaque_fragment>", `${GLASS}\n#include <opaque_fragment>`);
   };
-  mat.customProgramCacheKey = () => "axon-real-building";
+  mat.customProgramCacheKey = () => "axon-real-building" + ghostKey(u);
+  ghostable(u, mat);
   return mat;
 }
 

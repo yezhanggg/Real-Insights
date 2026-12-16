@@ -4,7 +4,7 @@
 #
 #   unit     count | usd | usd_big (large dollar totals, shown as $1.2B) | usd_month | pct (stored 0–100) | years (an age) | year | per_sqmi | ratio
 #   kind     level (compare as a percent difference) | rate (compare in percentage points)
-#   levels   which kinds of place carry it: us region state county town zip tract
+#   levels   which kinds of place carry it: us region state metro county town zip tract
 #   series   acs_windows (non-overlapping ACS 5-year windows) | pep (yearly) | bps (yearly) | sales_years (calendar years
 #            by sale date, then the past 12 months) — omitted = no history
 #   acs      how the ACS value is built: est (one published value: medians), sum (counts added, root-sum-square
@@ -30,6 +30,13 @@ sections:
   - { id: building, title: Building }
   - { id: growth, title: Growth }
   - { id: ownership, title: Ownership and buyers, partial: true }  # partial: only some places have it (county records); a datasheet without any of it leaves the section out
+  - { id: need, title: Need and subsidy }
+  - { id: risk, title: Risk }
+  - { id: access, title: Access }
+  - { id: transit, title: Transit service, partial: true }  # seven metros (GTFS); elsewhere the section is left out
+  - { id: environment, title: Flood zones and trees, partial: true }
+  - { id: services, title: Everyday services, partial: true }
+  - { id: evictions, title: Evictions, partial: true }
 
 fields:
   # ----------------------------------------------------------------------------------------------- people
@@ -39,7 +46,7 @@ fields:
     unit: count
     kind: level
     source: { default: pep, zip: acs5, tract: acs5 }
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     series: pep
     screen: true
     definition: People living here. Yearly Census estimate where one exists; the ACS 5-year figure for ZIPs and tracts.
@@ -51,7 +58,7 @@ fields:
     unit: pct
     kind: rate
     source: derived
-    levels: [us, region, state, county, town]
+    levels: [us, region, state, metro, county, town]
     screen: true
     definition: Percent change in the yearly population estimate from 2020 to the latest year.
     method: Census Population Estimates, latest year compared with 2020.
@@ -62,7 +69,7 @@ fields:
     unit: per_sqmi
     kind: level
     source: derived
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     screen: true
     definition: Population divided by land area.
     method: Population ÷ land area (Census Gazetteer).
@@ -73,7 +80,7 @@ fields:
     unit: count
     kind: level
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     series: acs_windows
     definition: Occupied homes; one household per occupied home.
     acs: { sum: [B11001_001] }
@@ -84,7 +91,7 @@ fields:
     unit: ratio
     kind: level
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Average number of people in each household.
     acs: { est: B25010_001 }
 
@@ -94,7 +101,7 @@ fields:
     unit: years
     kind: level
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Half of residents are older, half younger.
     acs: { est: B01002_001 }
 
@@ -104,7 +111,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of residents younger than 5.
     acs: { num: [B01001_003, B01001_027], den: [B01001_001] }
 
@@ -114,7 +121,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of residents younger than 18.
     acs: { num: [B01001_003, B01001_004, B01001_005, B01001_006, B01001_027, B01001_028, B01001_029, B01001_030], den: [B01001_001] }
 
@@ -124,7 +131,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     screen: true
     definition: Share of residents aged 18 to 34, the ages that rent most.
     acs: { num: [B01001_007, B01001_008, B01001_009, B01001_010, B01001_011, B01001_012, B01001_031, B01001_032, B01001_033, B01001_034, B01001_035, B01001_036], den: [B01001_001] }
@@ -135,7 +142,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of residents aged 35 to 64.
     acs: { num: [B01001_013, B01001_014, B01001_015, B01001_016, B01001_017, B01001_018, B01001_019, B01001_037, B01001_038, B01001_039, B01001_040, B01001_041, B01001_042, B01001_043], den: [B01001_001] }
 
@@ -145,7 +152,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     screen: true
     definition: Share of residents aged 65 or older.
     acs: { num: [B01001_020, B01001_021, B01001_022, B01001_023, B01001_024, B01001_025, B01001_044, B01001_045, B01001_046, B01001_047, B01001_048, B01001_049], den: [B01001_001] }
@@ -156,7 +163,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of residents aged 75 or older.
     acs: { num: [B01001_023, B01001_024, B01001_025, B01001_047, B01001_048, B01001_049], den: [B01001_001] }
 
@@ -166,7 +173,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of civilian adults (18 and older) who served on active duty in the U.S. armed forces in the past.
     acs: { num: [B21001_002], den: [B21001_001] }
 
@@ -177,7 +184,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     screen: true
     definition: Share of adults 25 and older with at least a bachelor's degree.
     acs: { num: [B15003_022, B15003_023, B15003_024, B15003_025], den: [B15003_001] }
@@ -188,7 +195,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of adults 25 and older who did not finish high school or an equivalent (GED).
     acs: { num: [B06009_002], den: [B06009_001] }
 
@@ -198,7 +205,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of adults 25 and older whose highest level is a high school diploma or equivalent.
     acs: { num: [B06009_003], den: [B06009_001] }
 
@@ -208,7 +215,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of adults 25 and older who went to college without finishing a bachelor's degree, or earned an associate's degree.
     acs: { num: [B06009_004], den: [B06009_001] }
 
@@ -218,7 +225,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of adults 25 and older whose highest degree is a bachelor's.
     acs: { num: [B06009_005], den: [B06009_001] }
 
@@ -228,7 +235,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of adults 25 and older with a master's, professional or doctoral degree.
     acs: { num: [B06009_006], den: [B06009_001] }
 
@@ -243,7 +250,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of residents who are Hispanic or Latino, of any race. The four shares below are of residents who are not Hispanic or Latino, so the five add up to 100%.
     acs: { num: [B03002_012], den: [B03002_001] }
 
@@ -253,7 +260,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of residents who are White alone and not Hispanic or Latino.
     acs: { num: [B03002_003], den: [B03002_001] }
 
@@ -263,7 +270,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of residents who are Black or African American alone and not Hispanic or Latino.
     acs: { num: [B03002_004], den: [B03002_001] }
 
@@ -273,7 +280,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of residents who are Asian alone and not Hispanic or Latino.
     acs: { num: [B03002_006], den: [B03002_001] }
 
@@ -283,7 +290,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of residents who are not Hispanic or Latino and are American Indian or Alaska Native, Native Hawaiian or Pacific Islander, some other race, or two or more races.
     acs: { num: [B03002_005, B03002_007, B03002_008, B03002_009], den: [B03002_001] }
 
@@ -293,7 +300,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of residents who were not U.S. citizens at birth (the Census's foreign-born), whether or not they have since become citizens.
     acs: { num: [B05012_003], den: [B05012_001] }
 
@@ -303,7 +310,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of residents 5 and older who speak a language other than English at home, however well they also speak English.
     acs: { num: [B16007_003, B16007_009, B16007_015], den: [B16007_001], complement: true }
 
@@ -313,7 +320,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of households where no one 14 or older speaks only English or speaks English very well (the Census's limited-English-speaking households).
     acs: { num: [C16002_004, C16002_007, C16002_010, C16002_013], den: [C16002_001] }
 
@@ -324,7 +331,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of households in which at least one person is related to the householder by birth, marriage or adoption.
     acs: { num: [B11001_002], den: [B11001_001] }
 
@@ -334,7 +341,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of households headed by a married couple.
     acs: { num: [B11001_003], den: [B11001_001] }
 
@@ -344,7 +351,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of households with at least one person younger than 18.
     acs: { num: [B11005_002], den: [B11005_001] }
 
@@ -354,7 +361,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of households headed by a parent with no spouse or partner present, living with their own children under 18.
     acs: { num: [B11012_010, B11012_015], den: [B11012_001] }
 
@@ -364,7 +371,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     screen: true
     definition: Share of households that are one person living alone.
     acs: { num: [B11001_008], den: [B11001_001] }
@@ -375,7 +382,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of households that are one person aged 65 or older living alone.
     acs: { num: [B11007_003], den: [B11007_001] }
 
@@ -385,7 +392,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     screen: true
     definition: Share of residents (one year and older) who lived in a different home a year earlier, whether nearby, in another county or state, or abroad.
     acs: { num: [B07003_004], den: [B07003_001], complement: true }
@@ -396,7 +403,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     screen: true
     definition: Share of residents (one year and older) who lived in a different U.S. state a year earlier.
     acs: { num: [B07003_013], den: [B07003_001] }
@@ -408,7 +415,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of residents (civilians not living in institutions) with no health insurance of any kind.
     acs: { num: [B27010_017, B27010_033, B27010_050, B27010_066], den: [B27010_001] }
 
@@ -418,7 +425,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of residents (civilians not living in institutions) with at least one disability (hearing, vision, cognitive, walking, self-care or independent living).
     acs: { num: [C18108_005, C18108_009, C18108_013], den: [C18108_001], complement: true }
 
@@ -428,7 +435,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     screen: true
     definition: Share of households with a broadband internet subscription of any type (cable, fiber, DSL, satellite or a cellular data plan).
     acs: { num: [B28002_004], den: [B28002_001] }
@@ -439,7 +446,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of households with no computer of any kind, counting smartphones and tablets as computers.
     acs: { num: [B28001_011], den: [B28001_001] }
 
@@ -450,7 +457,7 @@ fields:
     unit: usd
     kind: level
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     series: acs_windows
     screen: true
     money: true
@@ -463,7 +470,7 @@ fields:
     unit: usd
     kind: level
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     money: true
     definition: The same middle point for family households (related people living together).
     acs: { est: B19113_001 }
@@ -474,7 +481,7 @@ fields:
     unit: usd
     kind: level
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     screen: true
     money: true
     definition: The middle household income among households that rent. In dollars of the survey's last year.
@@ -486,7 +493,7 @@ fields:
     unit: usd
     kind: level
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     money: true
     definition: The middle household income among households that own their home. In dollars of the survey's last year.
     acs: { est: B25119_002 }
@@ -497,7 +504,7 @@ fields:
     unit: usd
     kind: level
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     screen: true
     money: true
     definition: Total income of residents divided by the number of residents.
@@ -509,7 +516,7 @@ fields:
     unit: usd
     kind: level
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     screen: true
     money: true
     definition: Half of residents 16 and older who had earnings made more from work in a year, half less (wages, salary and self-employment, full-time or part-time). In dollars of the survey's last year.
@@ -521,7 +528,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of households with a yearly income under $25,000, in dollars of the survey's last year.
     acs: { num: [B19001_002, B19001_003, B19001_004, B19001_005], den: [B19001_001] }
 
@@ -531,7 +538,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of households with a yearly income from $25,000 to $49,999, in dollars of the survey's last year.
     acs: { num: [B19001_006, B19001_007, B19001_008, B19001_009, B19001_010], den: [B19001_001] }
 
@@ -541,7 +548,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of households with a yearly income from $50,000 to $99,999, in dollars of the survey's last year.
     acs: { num: [B19001_011, B19001_012, B19001_013], den: [B19001_001] }
 
@@ -551,7 +558,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of households with a yearly income from $100,000 to $149,999, in dollars of the survey's last year.
     acs: { num: [B19001_014, B19001_015], den: [B19001_001] }
 
@@ -561,7 +568,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     screen: true
     definition: Share of households with a yearly income of $150,000 or more, in dollars of the survey's last year.
     acs: { num: [B19001_016, B19001_017], den: [B19001_001] }
@@ -572,7 +579,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     screen: true
     definition: Share of people (whose poverty status is known) living below the federal poverty line.
     acs: { num: [B17001_002], den: [B17001_001] }
@@ -583,7 +590,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of residents 16 and older who are working or looking for work.
     acs: { num: [B23025_002], den: [B23025_001] }
 
@@ -593,7 +600,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of the civilian labor force without a job, averaged over the survey's five years. Not the monthly BLS rate.
     acs: { num: [B23025_005], den: [B23025_003] }
 
@@ -603,7 +610,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of workers 16 and older who usually worked at home.
     acs: { num: [B08301_021], den: [B08301_001] }
 
@@ -613,7 +620,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of workers 16 and older who drove alone to work.
     acs: { num: [B08301_003], den: [B08301_001] }
 
@@ -623,7 +630,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of workers 16 and older who took public transportation to work.
     acs: { num: [B08301_010], den: [B08301_001] }
 
@@ -633,7 +640,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of households with no vehicle available.
     acs: { num: [B25044_003, B25044_010], den: [B25044_001] }
 
@@ -644,7 +651,7 @@ fields:
     unit: count
     kind: level
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     series: acs_windows
     screen: true
     definition: Housing units, occupied or vacant.
@@ -656,7 +663,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     series: acs_windows
     screen: true
     definition: Share of housing units that are vacant, for any reason (for rent, for sale, seasonal, other).
@@ -668,7 +675,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     series: acs_windows
     definition: Share of occupied homes lived in by their owners.
     acs: { num: [B25003_002], den: [B25003_001] }
@@ -679,7 +686,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     series: acs_windows
     screen: true
     definition: Share of occupied homes lived in by renters.
@@ -691,7 +698,7 @@ fields:
     unit: usd
     kind: level
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     series: acs_windows
     screen: true
     money: true
@@ -704,7 +711,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of owner-occupied homes whose owners say they would sell for less than $200,000.
     acs: { num: [B25075_019, B25075_020, B25075_021, B25075_022, B25075_023, B25075_024, B25075_025, B25075_026, B25075_027], den: [B25075_001], complement: true }
 
@@ -714,7 +721,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of owner-occupied homes whose owners value them from $200,000 to $299,999.
     acs: { num: [B25075_019, B25075_020], den: [B25075_001] }
 
@@ -724,7 +731,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of owner-occupied homes whose owners value them from $300,000 to $499,999.
     acs: { num: [B25075_021, B25075_022], den: [B25075_001] }
 
@@ -734,7 +741,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of owner-occupied homes whose owners value them from $500,000 to $999,999.
     acs: { num: [B25075_023, B25075_024], den: [B25075_001] }
 
@@ -744,7 +751,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of owner-occupied homes whose owners value them at $1,000,000 or more.
     acs: { num: [B25075_025, B25075_026, B25075_027], den: [B25075_001] }
 
@@ -754,7 +761,7 @@ fields:
     unit: ratio
     kind: level
     source: derived
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     screen: true
     definition: How many years of a typical household's income a typical home costs. A ratio of two medians (home value from owners, income from all households), so read it as a rough gauge of affordability.
     method: Median home value ÷ median household income, both Census ACS 5-year.
@@ -765,7 +772,7 @@ fields:
     unit: usd
     kind: level
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     money: true
     definition: Median yearly real estate taxes that homeowners say they pay.
     acs: { est: B25103_001 }
@@ -776,7 +783,7 @@ fields:
     unit: pct
     kind: rate
     source: derived
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     screen: true
     definition: The typical property tax paid divided by the typical home value, a rough effective tax rate. It is a ratio of two medians, not any one home's rate.
     method: Median real estate taxes paid ÷ median home value, both Census ACS 5-year, in percent.
@@ -787,7 +794,7 @@ fields:
     unit: usd_month
     kind: level
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     money: true
     definition: Median monthly cost for owners with a mortgage (mortgage, taxes, insurance, utilities, fees).
     acs: { est: B25088_002 }
@@ -798,7 +805,7 @@ fields:
     unit: year
     kind: level
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Half of homes were built earlier, half later.
     acs: { est: B25035_001 }
 
@@ -808,7 +815,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of housing units built in 2000 or later.
     acs: { num: [B25034_002, B25034_003, B25034_004], den: [B25034_001] }
 
@@ -818,7 +825,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of housing units that are detached or attached single-family houses.
     acs: { num: [B25024_002, B25024_003], den: [B25024_001] }
 
@@ -828,7 +835,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of housing units in buildings with two to four homes.
     acs: { num: [B25024_004, B25024_005], den: [B25024_001] }
 
@@ -838,7 +845,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     screen: true
     definition: Share of housing units in apartment buildings with five or more homes.
     acs: { num: [B25024_006, B25024_007, B25024_008, B25024_009], den: [B25024_001] }
@@ -849,7 +856,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of housing units that are mobile homes.
     acs: { num: [B25024_010], den: [B25024_001] }
 
@@ -859,7 +866,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of housing units with no separate bedroom or one bedroom.
     acs: { num: [B25041_002, B25041_003], den: [B25041_001] }
 
@@ -869,7 +876,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of housing units with two bedrooms.
     acs: { num: [B25041_004], den: [B25041_001] }
 
@@ -879,7 +886,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of housing units with three bedrooms.
     acs: { num: [B25041_005], den: [B25041_001] }
 
@@ -889,7 +896,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Share of housing units with four or more bedrooms.
     acs: { num: [B25041_006, B25041_007], den: [B25041_001] }
 
@@ -899,7 +906,7 @@ fields:
     unit: year
     kind: level
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Half of households moved into their home before this year, half after. A recent year means people move in and out often.
     acs: { est: B25039_001 }
 
@@ -910,7 +917,7 @@ fields:
     unit: usd_month
     kind: level
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     series: acs_windows
     screen: true
     money: true
@@ -923,7 +930,7 @@ fields:
     unit: pct
     kind: rate
     source: derived
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     screen: true
     definition: A year of the typical rent as a share of the typical household's income. It is a ratio of two medians (rent from renters, income from all households), so it reads lower than what renters themselves pay; the rent-burden shares below show that.
     method: Median gross rent × 12 ÷ median household income, both Census ACS 5-year, in percent.
@@ -934,7 +941,7 @@ fields:
     unit: count
     kind: level
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Occupied homes lived in by renters.
     acs: { sum: [B25003_003] }
 
@@ -944,7 +951,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     screen: true
     base: { field: renter_households, min: 50 }
     definition: Share of renter households (where it can be computed) spending at least 30% of income on rent and utilities.
@@ -956,7 +963,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     base: { field: renter_households, min: 50 }
     definition: Share of renter households (where it can be computed) spending at least half of income on rent and utilities.
     acs: { num: [B25070_010], den: [B25070_001], den_minus: [B25070_011] }
@@ -967,7 +974,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     base: { field: renter_households, min: 50 }
     definition: Share of renter households paying cash rent whose gross rent (rent plus utilities) is under $1,000 a month.
     acs: { num: [B25063_020, B25063_021, B25063_022, B25063_023, B25063_024, B25063_025, B25063_026], den: [B25063_002], complement: true }
@@ -978,7 +985,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     base: { field: renter_households, min: 50 }
     definition: Share of renter households paying cash rent whose gross rent is $1,000 to $1,499 a month.
     acs: { num: [B25063_020, B25063_021], den: [B25063_002] }
@@ -989,7 +996,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     base: { field: renter_households, min: 50 }
     definition: Share of renter households paying cash rent whose gross rent is $1,500 to $1,999 a month.
     acs: { num: [B25063_022], den: [B25063_002] }
@@ -1000,7 +1007,7 @@ fields:
     unit: pct
     kind: rate
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     base: { field: renter_households, min: 50 }
     definition: Share of renter households paying cash rent whose gross rent is $2,000 a month or more.
     acs: { num: [B25063_023, B25063_024, B25063_025, B25063_026], den: [B25063_002] }
@@ -1011,7 +1018,7 @@ fields:
     unit: year
     kind: level
     source: acs5
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     definition: Half of renter households moved into their home before this year, half after. A recent year means renters turn over often.
     acs: { est: B25039_003 }
 
@@ -1022,7 +1029,7 @@ fields:
     unit: count
     kind: level
     source: bps
-    levels: [us, region, state, county, town]
+    levels: [us, region, state, metro, county, town]
     series: bps
     definition: New housing units authorized by building permits in the latest full year.
 
@@ -1032,7 +1039,7 @@ fields:
     unit: count
     kind: level
     source: bps
-    levels: [us, region, state, county, town]
+    levels: [us, region, state, metro, county, town]
     screen: true
     definition: New housing units authorized by building permits over the last ten full years.
 
@@ -1042,7 +1049,7 @@ fields:
     unit: count
     kind: level
     source: bps
-    levels: [us, region, state, county, town]
+    levels: [us, region, state, metro, county, town]
     definition: Units in permitted buildings with five or more homes, over the last ten full years.
 
   - id: permits_pct_5plus_10yr
@@ -1051,7 +1058,7 @@ fields:
     unit: pct
     kind: rate
     source: derived
-    levels: [us, region, state, county, town]
+    levels: [us, region, state, metro, county, town]
     screen: true
     base: { field: permits_units_10yr, min: 50 }
     definition: Of the homes permitted in the last ten years, the share in buildings with five or more homes.
@@ -1063,7 +1070,7 @@ fields:
     unit: ratio
     kind: level
     source: derived
-    levels: [us, region, state, county, town]
+    levels: [us, region, state, metro, county, town]
     screen: true
     definition: How much was permitted relative to the size of the housing stock.
     method: Ten-year permitted units ÷ ACS housing units × 1,000.
@@ -1074,7 +1081,7 @@ fields:
     unit: usd
     kind: level
     source: derived
-    levels: [us, region, state, county, town]
+    levels: [us, region, state, metro, county, town]
     money: true
     base: { field: permits_units_10yr, min: 50 }
     definition: The construction value declared on permits, per unit, over ten years. A rough signal, not an appraisal or a full development cost.
@@ -1087,7 +1094,7 @@ fields:
     unit: count
     kind: level
     source: lodes
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     screen: true
     definition: Jobs whose workplace is here (not where the workers live), counted by the Census from unemployment-insurance wage records. Self-employment is not counted.
 
@@ -1097,7 +1104,7 @@ fields:
     unit: pct
     kind: rate
     source: lodes
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     screen: true
     base: { field: jobs, min: 100 }
     definition: Of the jobs located here, the share paying more than $3,333 a month ($40,000 a year), the top of LODES's three earnings bands. The band is fixed in dollars, so it isn't adjusted for inflation.
@@ -1108,7 +1115,7 @@ fields:
     unit: ratio
     kind: level
     source: derived
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     screen: true
     base: { field: jobs, min: 100 }
     definition: Jobs located here for each person who lives here. Above 1, more people come in to work than live here (a job center); well below 1, a place where people mostly live.
@@ -1120,7 +1127,7 @@ fields:
     unit: usd_big
     kind: level
     source: bea
-    levels: [us, state, county]
+    levels: [us, state, metro, county]
     screen: true
     definition: Gross domestic product, the value of the goods and services produced here in a year, in that year's dollars.
 
@@ -1130,7 +1137,7 @@ fields:
     unit: usd
     kind: level
     source: bea
-    levels: [us, state, county]
+    levels: [us, state, metro, county]
     screen: true
     money: true
     definition: All income residents receive (pay, business income, benefits, investment income) divided by the population. Broader than the Census income figures, which count only what households report.
@@ -1142,7 +1149,7 @@ fields:
     unit: pct
     kind: rate
     source: derived
-    levels: [us, region, state, county, town]
+    levels: [us, region, state, metro, county, town]
     screen: true
     definition: Percent change in the yearly population estimate over the latest year.
     method: Census Population Estimates, the latest year compared with the year before.
@@ -1153,7 +1160,7 @@ fields:
     unit: pct
     kind: rate
     source: derived
-    levels: [us, region, state, county, town]
+    levels: [us, region, state, metro, county, town]
     screen: true
     definition: The yearly rate of change in median household income between the two latest non-overlapping ACS 5-year estimates, five years apart, before inflation.
     method: (latest ÷ five-years-earlier ACS 5-year median)^(1/5) − 1, in percent.
@@ -1164,7 +1171,7 @@ fields:
     unit: pct
     kind: rate
     source: derived
-    levels: [us, region, state, county, town]
+    levels: [us, region, state, metro, county, town]
     screen: true
     definition: The yearly rate of change in median gross rent between the two latest non-overlapping ACS 5-year estimates, five years apart, before inflation.
     method: (latest ÷ five-years-earlier ACS 5-year median)^(1/5) − 1, in percent.
@@ -1175,7 +1182,7 @@ fields:
     unit: pct
     kind: rate
     source: derived
-    levels: [us, region, state, county, town]
+    levels: [us, region, state, metro, county, town]
     screen: true
     definition: The yearly rate of change in median home value between the two latest non-overlapping ACS 5-year estimates, five years apart, before inflation.
     method: (latest ÷ five-years-earlier ACS 5-year median)^(1/5) − 1, in percent.
@@ -1186,7 +1193,7 @@ fields:
     unit: pct
     kind: rate
     source: derived
-    levels: [us, region, state, county, town, zip, tract]
+    levels: [us, region, state, metro, county, town, zip, tract]
     screen: true
     base: { field: jobs, min: 100 }
     definition: The yearly rate of change in the jobs whose workplace is here, over five years.
@@ -1198,7 +1205,7 @@ fields:
     unit: pct
     kind: rate
     source: derived
-    levels: [us, state, county]
+    levels: [us, state, metro, county]
     screen: true
     definition: The yearly rate of change in economic output after inflation (BEA real GDP, chained dollars), over five years.
     method: (BEA real GDP in the latest year ÷ five years earlier)^(1/5) − 1, in percent.
@@ -1415,3 +1422,476 @@ fields:
     model: institutional-buyers
     definition: The share of homes in 1–4 unit buildings whose owner's mailing address on the county roll is outside Pennsylvania.
     method: Parcels with a mailing address in another state ÷ parcels of 1–4 unit homes with a mailing address (content/methods/institutional-buyers.md).
+
+  # ----------------------------------------------------------------------------------------------- need and subsidy
+  # HUD CHAS, vouchers, LIHTC designations and properties, rent limits (pipeline/realinsights/release/hud.py).
+  - id: chas_renters
+    label: Renter households (CHAS)
+    section: need
+    unit: count
+    kind: level
+    source: chas
+    levels: [us, region, state, metro, county, town, tract]
+    definition: Renter households in HUD's CHAS tabulation of the ACS, the base for the income bands below. Regions and metros add up HUD's state and county figures.
+
+  - id: chas_renters_le30
+    label: Renters earning up to 30% of area median
+    section: need
+    unit: count
+    kind: level
+    source: chas
+    levels: [us, region, state, metro, county, town, tract]
+    definition: Renter households with incomes at or below 30% of HUD's area median family income (HAMFI), "extremely low income".
+
+  - id: chas_renters_30_50
+    label: Renters earning 30–50% of area median
+    section: need
+    unit: count
+    kind: level
+    source: chas
+    levels: [us, region, state, metro, county, town, tract]
+    definition: Renter households with incomes above 30% and up to 50% of HUD's area median family income, "very low income".
+
+  - id: chas_renters_50_80
+    label: Renters earning 50–80% of area median
+    section: need
+    unit: count
+    kind: level
+    source: chas
+    levels: [us, region, state, metro, county, town, tract]
+    definition: Renter households with incomes above 50% and up to 80% of HUD's area median family income, "low income".
+
+  - id: chas_le30_burden_share
+    label: Renters up to 30% of median paying over 30% of income
+    section: need
+    unit: pct
+    kind: rate
+    source: chas
+    levels: [us, region, state, metro, county, town, tract]
+    base: { field: chas_renters_le30, min: 50 }
+    definition: Of renter households at or below 30% of area median, the share paying more than 30% of income for housing (cost-burdened).
+
+  - id: chas_le30_severe_share
+    label: Renters up to 30% of median paying over half their income
+    section: need
+    unit: pct
+    kind: rate
+    source: chas
+    levels: [us, region, state, metro, county, town, tract]
+    base: { field: chas_renters_le30, min: 50 }
+    definition: Of renter households at or below 30% of area median, the share paying more than 50% of income for housing (severely cost-burdened).
+
+  - id: chas_30_50_burden_share
+    label: Renters at 30–50% of median paying over 30% of income
+    section: need
+    unit: pct
+    kind: rate
+    source: chas
+    levels: [us, region, state, metro, county, town, tract]
+    base: { field: chas_renters_30_50, min: 50 }
+    definition: Of renter households above 30% and up to 50% of area median, the share paying more than 30% of income for housing.
+
+  - id: chas_30_50_severe_share
+    label: Renters at 30–50% of median paying over half their income
+    section: need
+    unit: pct
+    kind: rate
+    source: chas
+    levels: [us, region, state, metro, county, town, tract]
+    base: { field: chas_renters_30_50, min: 50 }
+    definition: Of renter households above 30% and up to 50% of area median, the share paying more than 50% of income for housing.
+
+  - id: chas_50_80_burden_share
+    label: Renters at 50–80% of median paying over 30% of income
+    section: need
+    unit: pct
+    kind: rate
+    source: chas
+    levels: [us, region, state, metro, county, town, tract]
+    base: { field: chas_renters_50_80, min: 50 }
+    definition: Of renter households above 50% and up to 80% of area median, the share paying more than 30% of income for housing.
+
+  - id: chas_50_80_severe_share
+    label: Renters at 50–80% of median paying over half their income
+    section: need
+    unit: pct
+    kind: rate
+    source: chas
+    levels: [us, region, state, metro, county, town, tract]
+    base: { field: chas_renters_50_80, min: 50 }
+    definition: Of renter households above 50% and up to 80% of area median, the share paying more than 50% of income for housing.
+
+  - id: hcv_vouchers
+    label: Housing Choice Vouchers in use
+    section: need
+    unit: count
+    kind: level
+    source: hud_hcv
+    levels: [us, region, state, metro, county, town, zip, tract]
+    definition: Households using a Housing Choice Voucher (tenant- or project-based) whose home is here. HUD withholds tracts with 10 or fewer; larger places add up the tracts HUD reports and say how many it withheld.
+
+  - id: hcv_per_100_renters
+    label: Vouchers per 100 renter households
+    section: need
+    unit: pct
+    kind: rate
+    source: derived
+    levels: [us, region, state, metro, county, town, zip, tract]
+    base: { field: renter_households, min: 50 }
+    definition: Voucher households for every 100 renter households (ACS).
+    method: HUD Housing Choice Vouchers ÷ ACS 5-year renter households (B25003_003) of the same tracts × 100. Towns take the tracts whose center is in them; ZIPs the tracts with most of their land in them.
+
+  - id: qct_2026
+    label: Qualified Census Tracts, 2026
+    section: need
+    unit: count
+    kind: level
+    source: hud_qct
+    levels: [us, region, state, metro, county, town, tract]
+    definition: For a tract, 1 if HUD lists it as a Qualified Census Tract for 2026 and 0 if not; for a larger place, how many of its tracts HUD lists. Tax credit projects in a QCT can get a 30% larger basis.
+
+  - id: qct_2027
+    label: Qualified Census Tracts, 2027
+    section: need
+    unit: count
+    kind: level
+    source: hud_qct
+    levels: [us, region, state, metro, county, town, tract]
+    definition: For a tract, 1 if HUD lists it as a Qualified Census Tract for 2027 and 0 if not; for a larger place, how many of its tracts HUD lists (a town counts the tracts whose center is in it). Tax credit projects in a QCT can get a 30% larger basis.
+
+  - id: dda_2026
+    label: Difficult Development Area ZIPs, 2026
+    section: need
+    unit: count
+    kind: level
+    source: hud_dda
+    levels: [us, region, state, metro, county, zip]
+    definition: For a ZIP, 1 if it is in a HUD Difficult Development Area for 2026 (a Small Area DDA, or a non-metropolitan county HUD designates whole) and 0 if not; for a larger place, how many of its ZIPs are.
+
+  - id: dda_2027
+    label: Difficult Development Area ZIPs, 2027
+    section: need
+    unit: count
+    kind: level
+    source: hud_dda
+    levels: [us, region, state, metro, county, zip]
+    definition: For a ZIP, 1 if it is in a HUD Difficult Development Area for 2027 (a Small Area DDA, or a non-metropolitan county HUD designates whole) and 0 if not; for a larger place, how many of its ZIPs are (ZIPs count in their main county). Tax credit projects in a DDA can get a 30% larger basis.
+
+  - id: oz_2018
+    label: Opportunity Zone tracts, 2018 round
+    section: need
+    unit: count
+    kind: level
+    source: oz
+    levels: [us, region, state, metro, county, town, tract]
+    definition: For a tract, 1 if at least half its land lay in a census tract designated a Qualified Opportunity Zone in 2018 (designated on 2010 tracts) and 0 if not; for a larger place, how many of its tracts are.
+
+  - id: oz_2027
+    label: Opportunity Zone tracts, 2027 round
+    section: need
+    unit: count
+    kind: level
+    source: oz
+    levels: [us, region, state, metro, county, town, tract]
+    definition: For a tract, 1 if Treasury designated it a Qualified Opportunity Zone in November 2026 (in force from January 1, 2027, for ten years) and 0 if not; for a larger place, how many of its tracts are.
+
+  - id: lihtc_properties
+    label: Tax credit (LIHTC) properties
+    section: need
+    unit: count
+    kind: level
+    source: hud_lihtc
+    levels: [us, region, state, metro, county, town, zip, tract]
+    definition: Properties built or rehabilitated with Low-Income Housing Tax Credits, by where HUD places the property's main address. Tracts, towns and ZIPs count only properties geocoded to a street address or finer; counties and up count every geocoded property.
+
+  - id: lihtc_units
+    label: Tax credit (LIHTC) low-income homes
+    section: need
+    unit: count
+    kind: level
+    source: hud_lihtc
+    levels: [us, region, state, metro, county, town, zip, tract]
+    definition: Low-income homes in those tax credit properties, as HUD's database lists them.
+
+  - id: fmr_2br
+    label: Fair Market Rent, 2 bedrooms
+    section: need
+    unit: usd_month
+    kind: level
+    source: hud_fmr
+    levels: [county]
+    definition: HUD's Fair Market Rent for a two-bedroom home in the county's FMR area, the basis of voucher payment standards.
+
+  - id: safmr_2br
+    label: Small Area Fair Market Rent, 2 bedrooms
+    section: need
+    unit: usd_month
+    kind: level
+    source: hud_fmr
+    levels: [zip]
+    definition: HUD's Small Area Fair Market Rent for a two-bedroom home in this ZIP code (metro areas only).
+
+  - id: income_limit_eli_4p
+    label: Income limit, extremely low (30%), 4 people
+    section: need
+    unit: usd
+    kind: level
+    source: hud_il
+    levels: [county]
+    definition: HUD's extremely low income limit for a household of four in the county's area.
+
+  - id: income_limit_vli_4p
+    label: Income limit, very low (50%), 4 people
+    section: need
+    unit: usd
+    kind: level
+    source: hud_il
+    levels: [county]
+    definition: HUD's very low income limit (50% of area median) for a household of four in the county's area.
+
+  - id: income_limit_li_4p
+    label: Income limit, low (80%), 4 people
+    section: need
+    unit: usd
+    kind: level
+    source: hud_il
+    levels: [county]
+    definition: HUD's low income limit (80% of area median) for a household of four in the county's area.
+
+  # ----------------------------------------------------------------------------------------------- risk
+  # Published indexes, shown as published (pipeline/realinsights/release/risk.py). Not screened or ranked: the SVI
+  # and the National Risk Index both weigh race and ethnicity, family types and disability, directly or through
+  # their social vulnerability inputs.
+  - id: svi_overall
+    label: Social vulnerability, CDC SVI (national percentile)
+    section: risk
+    unit: pct
+    kind: rate
+    source: svi
+    levels: [county, tract]
+    definition: CDC/ATSDR's Social Vulnerability Index, overall, as published, given as the share of U.S. tracts (for a county, of U.S. counties) ranking lower. Higher means more vulnerable to disasters and disease outbreaks.
+
+  - id: svi_socioeconomic
+    label: SVI theme 1, socioeconomic status (national percentile)
+    section: risk
+    unit: pct
+    kind: rate
+    source: svi
+    levels: [county, tract]
+    definition: The SVI theme for income below 150% of poverty, unemployment, housing cost burden, no high school diploma and no health insurance, as CDC publishes it (national percentile).
+
+  - id: svi_household
+    label: SVI theme 2, household characteristics (national percentile)
+    section: risk
+    unit: pct
+    kind: rate
+    source: svi
+    levels: [county, tract]
+    definition: The SVI theme for residents 65 and over, children under 17, disability, single-parent households and limited English, as CDC publishes it (national percentile).
+
+  - id: svi_minority_status
+    label: SVI theme 3, racial and ethnic minority status (national percentile)
+    section: risk
+    unit: pct
+    kind: rate
+    source: svi
+    levels: [county, tract]
+    definition: The SVI theme for racial and ethnic minority residents, as CDC publishes it (national percentile). Described, never screened or ranked.
+
+  - id: svi_housing_transport
+    label: SVI theme 4, housing type and transportation (national percentile)
+    section: risk
+    unit: pct
+    kind: rate
+    source: svi
+    levels: [county, tract]
+    definition: The SVI theme for multi-unit buildings, mobile homes, crowding, households without a vehicle and group quarters, as CDC publishes it (national percentile).
+
+  - id: nri_risk
+    label: Natural hazard risk, FEMA National Risk Index score
+    section: risk
+    unit: pct
+    kind: rate
+    source: nri
+    levels: [county, tract]
+    definition: FEMA's composite risk score for 18 natural hazards, as published (0–100, a national percentile among tracts, or among counties for a county); FEMA's rating, from Very Low to Very High, is in the note.
+
+  - id: nri_inland_flood
+    label: Inland flooding risk, FEMA NRI score
+    section: risk
+    unit: pct
+    kind: rate
+    source: nri
+    levels: [county, tract]
+    definition: FEMA's risk score for inland flooding (rivers, streams and heavy rain; this NRI version's successor to riverine flooding), as published (national percentile, 0–100), with FEMA's rating in the note.
+
+  - id: nri_coastal_flood
+    label: Coastal flooding risk, FEMA NRI score
+    section: risk
+    unit: pct
+    kind: rate
+    source: nri
+    levels: [county, tract]
+    definition: FEMA's risk score for coastal flooding, as published (national percentile, 0–100), with FEMA's rating in the note. Inland places have none.
+
+  - id: nri_heat_wave
+    label: Heat wave risk, FEMA NRI score
+    section: risk
+    unit: pct
+    kind: rate
+    source: nri
+    levels: [county, tract]
+    definition: FEMA's risk score for heat waves, as published (national percentile, 0–100), with FEMA's rating in the note.
+
+  - id: nri_hurricane
+    label: Hurricane risk, FEMA NRI score
+    section: risk
+    unit: pct
+    kind: rate
+    source: nri
+    levels: [county, tract]
+    definition: FEMA's risk score for hurricanes, as published (national percentile, 0–100), with FEMA's rating in the note.
+
+  - id: nri_wildfire
+    label: Wildfire risk, FEMA NRI score
+    section: risk
+    unit: pct
+    kind: rate
+    source: nri
+    levels: [county, tract]
+    definition: FEMA's risk score for wildfire, as published (national percentile, 0–100), with FEMA's rating in the note.
+
+  - id: nri_earthquake
+    label: Earthquake risk, FEMA NRI score
+    section: risk
+    unit: pct
+    kind: rate
+    source: nri
+    levels: [county, tract]
+    definition: FEMA's risk score for earthquakes, as published (national percentile, 0–100), with FEMA's rating in the note.
+
+  # ----------------------------------------------------------------------------------------------- access
+  # EPA Smart Location Database v3 and NCES public schools (pipeline/realinsights/release/access.py).
+  - id: walkability_index
+    label: Walkability, EPA National Walkability Index
+    section: access
+    unit: ratio
+    kind: rate
+    source: epa_sld
+    levels: [us, region, state, metro, county, town, zip, tract]
+    screen: true
+    definition: EPA's National Walkability Index (1 least walkable to 20 most), from intersection density, transit stop proximity and the mix of jobs and homes, averaged over the place's households. Published for 2010 block groups.
+
+  - id: transit_frequency_d4c
+    label: Transit service nearby, evening peak (EPA)
+    section: access
+    unit: ratio
+    kind: level
+    source: epa_sld
+    levels: [us, region, state, metro, county, town, zip, tract]
+    screen: true
+    definition: EPA's D4C, transit departures per hour at the evening peak within a quarter mile of the neighborhood, averaged over the place's households. Missing where EPA had no transit schedules, never counted as zero.
+
+  - id: public_schools
+    label: Public schools
+    section: access
+    unit: count
+    kind: level
+    source: nces_ccd
+    levels: [us, region, state, metro, county, town, zip, tract]
+    definition: Open public schools (district and charter, regular schools; not special education, career and technical centers or fully virtual schools), where NCES places them. Private schools are not in this count.
+
+  # ----------------------------------------------------------------------------------------------- transit (seven metros)
+  # From the agencies' GTFS schedules (pipeline/realinsights/release/metros.py); only where loaded.
+  - id: transit_departures
+    label: Weekday transit departures within 400 m
+    section: transit
+    unit: count
+    kind: level
+    source: gtfs
+    levels: [county, town, zip, tract]
+    definition: Scheduled departures on one weekday (a Wednesday, named in the vintage) at bus, rail and ferry stops within 400 m (a quarter mile) of the place, from the agencies' own schedules.
+
+  - id: transit_departures_per_hh
+    label: Weekday transit departures per household
+    section: transit
+    unit: ratio
+    kind: level
+    source: gtfs
+    levels: [county, town, zip, tract]
+    definition: Those departures divided by the place's households (ACS); a place with fewer than 400 households is divided by 400. Schedule, not ridership or reliability.
+
+  - id: transit_frequent_share
+    label: Households near frequent transit
+    section: transit
+    unit: pct
+    kind: rate
+    source: gtfs
+    levels: [county, town, zip, tract]
+    definition: The share of households (2020 Census blocks) within 400 m, straight line, of a stop with 64 or more departures that day, about one every 15 minutes over 16 hours.
+
+  # ----------------------------------------------------------------------------------------------- flood zones and trees (seven metros)
+  - id: flood_zone_share
+    label: Land in the FEMA 1% flood zone
+    section: environment
+    unit: pct
+    kind: rate
+    source: fema_nfhl
+    levels: [county, town, zip, tract]
+    definition: The share of the place's land (rivers and lakes removed) in FEMA's Special Flood Hazard Area, the 1% annual-chance ("100-year") flood zone of the effective flood maps.
+
+  - id: tree_canopy
+    label: Tree canopy
+    section: environment
+    unit: pct
+    kind: rate
+    source: nlcd_tcc
+    levels: [county, town, zip, tract]
+    definition: Average tree canopy cover over the place's land, from the USDA Forest Service's 30 m tree canopy map for 2021.
+
+  # ----------------------------------------------------------------------------------------------- everyday services (seven metros)
+  - id: osm_grocery
+    label: Grocery stores (OpenStreetMap)
+    section: services
+    unit: count
+    kind: level
+    source: osm
+    levels: [county, town, zip, tract]
+    definition: Supermarkets and grocery stores mapped in OpenStreetMap. Convenience and dollar stores are not counted; volunteer mapping varies by place.
+
+  - id: osm_pharmacy
+    label: Pharmacies (OpenStreetMap)
+    section: services
+    unit: count
+    kind: level
+    source: osm
+    levels: [county, town, zip, tract]
+    definition: Pharmacies mapped in OpenStreetMap (a supermarket with a pharmacy counts once, as a grocery store).
+
+  - id: osm_health
+    label: Clinics, doctors and hospitals (OpenStreetMap)
+    section: services
+    unit: count
+    kind: level
+    source: osm
+    levels: [county, town, zip, tract]
+    definition: Clinics, doctors' offices and hospitals mapped in OpenStreetMap; a large campus can carry several.
+
+  - id: osm_parks
+    label: Parks (OpenStreetMap)
+    section: services
+    unit: count
+    kind: level
+    source: osm
+    levels: [county, town, zip, tract]
+    definition: Parks mapped in OpenStreetMap, counted where their center lies; a small square and a large park count the same.
+
+  # ----------------------------------------------------------------------------------------------- evictions
+  - id: eviction_filings
+    label: Eviction filings in a year
+    section: evictions
+    unit: count
+    kind: level
+    source: eviction_lab
+    levels: [zip, tract]
+    definition: Eviction cases filed in court over the latest full calendar year, by tract or ZIP as the Eviction Lab publishes them for the cities it tracks.

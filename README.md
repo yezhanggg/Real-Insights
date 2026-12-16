@@ -6,11 +6,11 @@
 
 | Screen | What it is | Built from |
 |---|---|---|
-| **Start page** (`/`) | No map. A line-drawn purple glass globe rising from the bottom like a horizon: coastlines (Natural Earth), a fine grid with the far side showing through, a network of hubs with pulses travelling between them, and instrument rings. It turns from the first frame and never stops; drag to spin it. Nothing sits under it: the pages have no footer. The header, the same one in the same place on every page, has the site's name ("Vision" plain, "REAL" in a violet gradient), two links, **Explore map** and **Insights**, and one button, **Subscribe**. | `Landing.tsx` + `ui/orbit-delivery-hero.tsx`, `ui/text-loop.tsx` |
+| **Start page** (`/`) | No map. A line-drawn purple glass globe rising from the bottom like a horizon: coastlines (Natural Earth), a fine grid with the far side showing through, a network of hubs with pulses travelling between them, and instrument rings. It turns from the first frame and never stops; drag to spin it. Nothing sits under it: the pages have no footer. The header, the same one in the same place on every page, has the site's name ("Vision" plain, "REAL" in a violet gradient), two links, **Map** and **Insights**, and one button, **Subscribe**. | `Landing.tsx` + `ui/orbit-delivery-hero.tsx`, `ui/text-loop.tsx` |
 | **Insights** (`/updates`) | Every dataset, newest first; hover a row for a preview photo that follows the cursor, click to open it on the map. | `Updates.tsx` + `ui/project-showcase.tsx` |
 | **Subscribe pop-up** | Opens over any page (also at `/subscribe`). Email only (no accounts or passwords). One card: three facts, a row of bars naming what the site is made of, and the email form. Before launch it is a wait-list. After launch, when the map asked for it, the reader goes straight on into the map. | `ui/subscribe-dialog.tsx`, `ui/health-stat-card.tsx` |
 | **Coming soon** | Before launch, `/map` and `/updates` show this instead: a thinking orb, "Superloading…", "Coming soon". | `ComingSoon.tsx` |
-| **Map** (`/map`, `/map?place=<token>`) | The tool, laid out like the VisionPitts Explore screen: the live 3D map with Home, the **Data** panel (boundaries: state, county, city, ZIP or tract; datasets), **Ask the map**, and the place panel. Click any shape for its **Datasheet** (big numbers, the places inside it ranked, every value by topic) and its **Visions**. | `MapTool.tsx`, `MapStage.tsx`, `ChatBox.tsx`, `api/agent.ts` |
+| **Map** (`/map`, `/map?place=<token>`) | The tool, laid out like the VisionPitts Explore screen: the live 3D map with Home, the **Data** panel (boundaries: state, metro, county, city, ZIP or tract; the 50 largest metro areas; datasets), **Ask the map**, and the place panel. Click any shape for its **Datasheet** (big numbers, the places inside it ranked, every value by topic) and its **Visions**. | `MapTool.tsx`, `MapStage.tsx`, `ChatBox.tsx`, `api/agent.ts` |
 | **Places** (`/p`, `/p/<token>`) | A datasheet for any U.S. state, county, city or town, ZIP or census tract. Every value shows its source and year, its margin of error, how reliable it is, and the same value for the county, state and nation. A missing value says why. Affordability (rent and home value against income, property tax rate) and yearly growth (income, rent, home value, jobs, real GDP) come with it. | `place/PlacePage.tsx`, `src/core/`, `api/data.ts` |
 | **Visions** (`/p/<token>/story`) | The place as quick tap-through cards, like a phone story, each with its sources. It reads as a page too, and opens as editable slides (DeckCraft) to save as PowerPoint. | `place/StoryPlayer.tsx`, `core/story.ts`, `core/deck.ts` |
 | **Find markets, Compare** (`/screen`, `/compare`) | Criteria in, ranked places out, with what was left out and why; 2–6 places side by side against a baseline. | `place/Screen.tsx`, `place/Compare.tsx` |
@@ -49,7 +49,7 @@ Full guide: **[docs/PUBLISHING.md](docs/PUBLISHING.md)**.
 
 ## Before launch
 
-`launched: false` in `content/site.yaml` is the pre-launch state, and it is how the site is set now. **Explore map** and **Insights** lead to the Coming soon page, and Subscribe is a wait-list: put down an email and wait for the launch. Set `launched: true` and the links open the real pages (set it locally to work on the map).
+`launched: false` in `content/site.yaml` is the pre-launch state, and it is how the site is set now. **Map** and **Insights** lead to the Coming soon page, and Subscribe is a wait-list: put down an email and wait for the launch. Set `launched: true` and the links open the real pages (set it locally to work on the map).
 
 ## Free, with a subscribe ask
 
@@ -57,7 +57,7 @@ Full guide: **[docs/PUBLISHING.md](docs/PUBLISHING.md)**.
 
 | `gate:` | Behavior |
 |---|---|
-| `map` *(default)* | "Explore map" (and any link into the map) opens the Subscribe pop-up first, then goes straight on |
+| `map` *(default)* | "Map" (and any link into the map) opens the Subscribe pop-up first, then goes straight on |
 | `data` | The map opens for everyone; turning on a dataset or downloading opens the pop-up |
 | `off` | Nothing asks |
 

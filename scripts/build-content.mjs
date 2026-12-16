@@ -154,7 +154,7 @@ layers.sort((a, b) => (b.updated ?? '').localeCompare(a.updated ?? '') || a.titl
 // sources.yaml + fields.yaml describe every value a place page can show; data-release.yaml (written by
 // pipeline/publish_release.py) says which data release the site reads. Compiled into src/generated/catalog.json.
 const UNITS = ['count', 'usd', 'usd_big', 'usd_month', 'pct', 'years', 'year', 'per_sqmi', 'ratio'];
-const LEVELS = ['us', 'region', 'state', 'county', 'town', 'zip', 'tract'];
+const LEVELS = ['us', 'region', 'state', 'metro', 'county', 'town', 'zip', 'tract'];
 const SERIES = ['acs_windows', 'pep', 'bps', 'sales_years'];
 function readCatalog() {
   const dir = join(CONTENT, 'data');

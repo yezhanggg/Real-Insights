@@ -11,8 +11,10 @@
 //  - Scale: one factor for the model, set so that under the photo's own sun the sky's light on level ground is the
 //    photo's measured share (ortho.json lift ratio), as Blender scales its sky. Other suns keep that factor, so dusk
 //    is darker and warmer by the model itself.
-// Each new sun: the sky drawn into a 512 x 256 equirect, prefiltered (PMREM) for the lighting; and a 32 x 16 copy
-// read back to measure its light on level ground (the haze is set from it). A few ms, at most ten times a second.
+// Each new sun: the sky drawn into a 512 x 256 equirect, prefiltered (PMREM) for the lighting; and its light on level
+// ground measured over a 32 x 16 copy (the haze is set from it). A few ms, at most ten times a second.
+// That copy is measured on the CPU (skyIrradianceCpu, below): reading it back from the GPU, even asynchronously, waits
+// on the GPU process and stalled the page while the sun played.
 import * as THREE from "three";
 
 const HAZE = new THREE.Color("#e9e6df"); // linear after Color's sRGB parse
@@ -118,23 +120,177 @@ void main() {
 
 const LUMA = [0.2126, 0.7152, 0.0722];
 
+// ---- the sky's light on level ground, measured on the CPU: FRAG above, line for line, at the centres of the 32 x 16
+// equirect's upper rows (the same samples the GPU copy was read back at). A read-back, even an asynchronous one, waits
+// on the GPU process in Chrome (up to ~0.3 s while the sun plays); these 256 directions cost well under a millisecond.
+// The cloud hash runs in float32 (Math.fround), as the GPU's highp does. Checked against the GPU's read-back
+// (2026-12-15, eight suns from 60 degrees up to 30 below): the clean sky agrees exactly, the city sky within 0.1 %.
+const W = 32;
+const H = 16;
+const F = Math.fround;
+const fract = (x: number) => x - Math.floor(x);
+const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
+const smooth = (e0: number, e1: number, x: number) => {
+  const t = clamp01((x - e0) / (e1 - e0));
+  return t * t * (3 - 2 * t);
+};
+const mixf = (a: number, b: number, t: number) => a + (b - a) * t;
+const TOTAL_RAYLEIGH = [5.804542996261093e-6, 1.3562911419845635e-5, 3.0265902468824876e-5];
+const MIE_CONST = [1.8399918514433978e14, 2.7798023919660528e14, 4.0790479543861094e14];
+const CUTOFF = 1.6110731556870734;
+function h21(x: number, y: number): number {
+  let q0 = F(fract(F(x * F(0.1031))));
+  let q1 = F(fract(F(y * F(0.103))));
+  let q2 = F(fract(F(x * F(0.0973))));
+  const d = F(F(F(q0 * F(q1 + F(33.33))) + F(q1 * F(q2 + F(33.33)))) + F(q2 * F(q0 + F(33.33))));
+  q0 = F(q0 + d);
+  q1 = F(q1 + d);
+  q2 = F(q2 + d);
+  return F(fract(F(F(q0 + q1) * q2)));
+}
+function vnoise(x: number, y: number): number {
+  const ix = Math.floor(x), iy = Math.floor(y);
+  let fx = x - ix, fy = y - iy;
+  fx = fx * fx * (3 - 2 * fx);
+  fy = fy * fy * (3 - 2 * fy);
+  return mixf(mixf(h21(ix, iy), h21(ix + 1, iy), fx), mixf(h21(ix, iy + 1), h21(ix + 1, iy + 1), fx), fy);
+}
+function fbm(x: number, y: number): number {
+  let a = 0.5, r = 0;
+  for (let i = 0; i < 5; i++) {
+    r += a * vnoise(x, y);
+    x = x * 2.03 + 17.1;
+    y = y * 2.03 + 17.1;
+    a *= 0.5;
+  }
+  return r;
+}
+
+// The skyline's heights hash fract(sin(x) * 43758.5453): its value depends on the GPU's own sin, so the 32 columns'
+// hashes are drawn by the GPU once (FRAG's expressions) and read back once, at load.
+const HASH_FRAG = /* glsl */ `
+precision highp float;
+varying vec2 vUv;
+const float pi = 3.141592653589793;
+void main() {
+  float phi = (vUv.x - 0.5) * 2.0 * pi;
+  float az = phi / (2.0 * pi) + 0.5;
+  float blk = floor(az * 180.0);
+  float h1 = fract(sin(blk * 12.9898) * 43758.5453);
+  float h2 = fract(sin(floor(az * 36.0) * 78.233) * 43758.5453);
+  gl_FragColor = vec4(h1, h2, 0.0, 1.0);
+}`;
+function skylineHashes(gl: THREE.WebGLRenderer, render: (m: THREE.Material, rt: THREE.WebGLRenderTarget) => void): Float32Array {
+  const rt = new THREE.WebGLRenderTarget(W, 1, { type: THREE.FloatType, depthBuffer: false, generateMipmaps: false });
+  const mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: HASH_FRAG, depthTest: false, depthWrite: false });
+  const px = new Float32Array(W * 4);
+  try {
+    render(mat, rt);
+    gl.readRenderTargetPixels(rt, 0, 0, W, 1, px);
+  } finally {
+    rt.dispose();
+    mat.dispose();
+  }
+  const out = new Float32Array(W * 2);
+  for (let i = 0; i < W; i++) {
+    out[i * 2] = px[i * 4];
+    out[i * 2 + 1] = px[i * 4 + 1];
+  }
+  return out;
+}
+
+/** sum of L cos(theta) d(omega) over the upper half of the 32 x 16 equirect, for these uniforms (FRAG's); hashes:
+ *  skylineHashes() */
+export function skyIrradianceCpu(sunIn: THREE.Vector3, haze: THREE.Color, hazeAmt: number, scale: number, nightL: number, hashes: Float32Array): number {
+  const sl = Math.hypot(sunIn.x, sunIn.y, sunIn.z) || 1;
+  const sx = sunIn.x / sl, sy = sunIn.y / sl, sz = sunIn.z / sl;
+  const sunE = 1000 * Math.max(0, 1 - Math.exp(-((CUTOFF - Math.acos(Math.min(1, Math.max(-1, sy)))) / 1.5)));
+  const sunfade = 1 - clamp01(1 - Math.exp((sy * 400000) / 450000));
+  const bR = TOTAL_RAYLEIGH.map((t) => t * (RAYLEIGH - (1 - sunfade)));
+  const bM = MIE_CONST.map((m) => 0.434 * (0.2 * TURBIDITY * 10e-18) * m * MIE);
+  const hz = [haze.r, haze.g, haze.b];
+  const shl = Math.hypot(sx + 1e-5, 1e-5, sz + 1e-5);
+  const shx = (sx + 1e-5) / shl, shz = (sz + 1e-5) / shl;
+  const dusk = smooth(0.035, -0.035, sy);
+  const dark = smooth(-0.03, -0.12, sy);
+  const g2 = MIE_G * MIE_G;
+  const c = [0, 0, 0];
+  let e = 0;
+  for (let j = H / 2; j < H; j++) {
+    const v = (j + 0.5) / H;
+    const el = (v - 0.5) * Math.PI;
+    const dw = ((2 * Math.PI) / W) * (Math.PI / H) * Math.cos(el);
+    for (let i = 0; i < W; i++) {
+      const u = (i + 0.5) / W;
+      const phi = (u - 0.5) * 2 * Math.PI;
+      const dx = Math.cos(el) * Math.cos(phi), dy = Math.sin(el), dz = Math.cos(el) * Math.sin(phi);
+      const zen = Math.acos(Math.max(0, dy));
+      const inv = 1 / (Math.cos(zen) + 0.15 * Math.pow(93.885 - (zen * 180) / Math.PI, -1.253));
+      const cosT = dx * sx + dy * sy + dz * sz;
+      const rp = 0.05968310365946075 * (1 + (cosT * 0.5 + 0.5) ** 2);
+      const hg = (0.07957747154594767 * (1 - g2)) / Math.pow(1 - 2 * MIE_G * cosT + g2, 1.5);
+      const k5 = clamp01(Math.pow(1 - sy, 5));
+      for (let ch = 0; ch < 3; ch++) {
+        const fex = Math.exp(-(bR[ch] * 8.4e3 * inv + bM[ch] * 1.25e3 * inv));
+        const ratio = (bR[ch] * rp + bM[ch] * hg) / (bR[ch] + bM[ch]);
+        let lin = Math.pow(Math.max(0, sunE * ratio * (1 - fex)), 1.5);
+        lin *= mixf(1, Math.pow(Math.max(0, sunE * ratio * fex), 0.5), k5);
+        c[ch] = (lin + 0.1 * fex) * 0.04 + (ch === 1 ? 0.0003 : ch === 2 ? 0.00075 : 0);
+      }
+      const l = LUMA[0] * c[0] + LUMA[1] * c[1] + LUMA[2] * c[2];
+      const band = Math.pow(clamp01(1 - Math.max(dy, 0) / 0.45), 2.2) * hazeAmt;
+      for (let ch = 0; ch < 3; ch++) c[ch] = mixf(mixf(l, c[ch], 0.42), hz[ch], band);
+      if (hazeAmt > 0 && dy > 0) {
+        const cu = (dx / (dy + 0.12)) * 1.7, cv = (dz / (dy + 0.12)) * 1.7;
+        const n = fbm(cu + 3, cv + 3);
+        const cov = smooth(0.58, 0.78, n) * smooth(0, 0.12, dy);
+        if (cov > 0) {
+          const nl = Math.hypot(cu, 1, cv);
+          const lit = 0.75 + 0.5 * Math.max(0, (cu * sx + sy + cv * sz) / nl);
+          const k = 1.25 * lit * smooth(-0.05, 0.25, sy);
+          for (let ch = 0; ch < 3; ch++) c[ch] = mixf(c[ch], hz[ch] * k, cov * 0.85);
+        }
+      }
+      if (hazeAmt > 0) {
+        const h1 = hashes[i * 2];
+        const h2 = hashes[i * 2 + 1];
+        const top = ((2 + 13 * h2 * (0.35 + 0.65 * h1)) * Math.PI) / 180;
+        if (el < top) {
+          const hl = Math.hypot(dx, dz);
+          const lit = Math.max(0, -((dx / hl) * shx + (dz / hl) * shz)) * smooth(0, 0.15, sy);
+          const t = fract(h1 * 7.31);
+          const alb = [mixf(0.2, 0.32, t), mixf(0.18, 0.3, t), mixf(0.16, 0.27, t)];
+          for (let ch = 0; ch < 3; ch++) c[ch] = mixf(alb[ch] * hz[ch] * (0.45 + 2.2 * lit), hz[ch], 0.35);
+        }
+      }
+      const up = Math.pow(clamp01(dy), 0.4);
+      const up3 = Math.pow(clamp01(dy), 0.3);
+      const twi = [mixf(0.7, 0.22, up), mixf(0.55, 0.34, up), mixf(0.52, 0.68, up)];
+      const nite = [mixf(0.75, 0.08, up3), mixf(0.48, 0.1, up3), mixf(0.3, 0.2, up3)];
+      let lum = 0;
+      for (let ch = 0; ch < 3; ch++) lum += LUMA[ch] * (c[ch] * scale + nightL * dusk * mixf(twi[ch] * 3, nite[ch], dark));
+      e += lum * Math.sin(el) * dw;
+    }
+  }
+  return e;
+}
+
 export class PhysicalSky {
   /** the prefiltered sky (scene.environment); its radiance is already in scene units (environmentIntensity 1) */
   readonly env: THREE.Texture;
   /** the sky's light on level ground under the current sun (scene units) */
   irradiance = 0;
   private readonly big: THREE.WebGLRenderTarget;
-  private readonly small: THREE.WebGLRenderTarget;
   private readonly pmrem: THREE.PMREMGenerator;
   private readonly cube: THREE.WebGLRenderTarget;
   private readonly mat: THREE.ShaderMaterial;
   private readonly quad: THREE.Mesh;
   private readonly cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  private readonly px: Float32Array;
   private readonly sun = new THREE.Vector3(0, -2, 0);
   private scale = 1;
   private nightL = 0;
   private last = -1e9;
+  private readonly hashes: Float32Array;
 
   /** photoSun: the sun the photo was lit by; eSky: the sky's light on level ground it should give under that sun. */
   constructor(
@@ -145,8 +301,6 @@ export class PhysicalSky {
     this.big = new THREE.WebGLRenderTarget(512, 256, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false });
     this.big.texture.mapping = THREE.EquirectangularReflectionMapping;
     this.big.texture.minFilter = this.big.texture.magFilter = THREE.LinearFilter;
-    this.small = new THREE.WebGLRenderTarget(32, 16, { type: THREE.FloatType, depthBuffer: false, generateMipmaps: false });
-    this.px = new Float32Array(32 * 16 * 4);
     this.mat = new THREE.ShaderMaterial({
       vertexShader: VERT,
       fragmentShader: FRAG,
@@ -157,6 +311,14 @@ export class PhysicalSky {
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mat);
     this.quad.frustumCulled = false;
     this.pmrem = new THREE.PMREMGenerator(gl);
+    this.hashes = skylineHashes(gl, (m, rt) => {
+      this.quad.material = m;
+      try {
+        this.render(rt);
+      } finally {
+        this.quad.material = this.mat;
+      }
+    });
     // the photo's sun first: it sets the scale every other sun keeps
     this.draw(photoSun, false);
     this.scale = eSky / Math.max(1e-6, this.irradiance);
@@ -195,26 +357,24 @@ export class PhysicalSky {
 
   dispose() {
     this.big.dispose();
-    this.small.dispose();
     this.cube.dispose();
     this.pmrem.dispose();
     this.mat.dispose();
     this.quad.geometry.dispose();
   }
 
-  // the clean sky measured, the haze set from it, the city sky measured (scene units when scaled)
+  // the clean sky measured, the haze set from it, the city sky measured (scene units when scaled); on the CPU
+  // (skyIrradianceCpu), so nothing waits on the GPU
   private draw(sun: THREE.Vector3, scaled: boolean) {
     const u = this.mat.uniforms;
+    const haze = u.uHaze.value as THREE.Color;
     u.uSun.value.copy(sun);
-    u.uScale.value = 1;
-    u.uHazeAmt.value = 0;
-    u.uNightL.value = 0;
-    const clean = this.measure();
-    (u.uHaze.value as THREE.Color).copy(HAZE).multiplyScalar((clean / Math.PI) * HAZE_GAIN);
+    const clean = skyIrradianceCpu(sun, haze, 0, 1, 0, this.hashes);
+    haze.copy(HAZE).multiplyScalar((clean / Math.PI) * HAZE_GAIN);
     u.uHazeAmt.value = HAZE_AMOUNT;
     u.uNightL.value = scaled ? this.nightL : 0;
-    this.irradiance = this.measure() * (scaled ? this.scale : 1);
     u.uScale.value = scaled ? this.scale : 1;
+    this.irradiance = skyIrradianceCpu(sun, haze, HAZE_AMOUNT, u.uScale.value, u.uNightL.value, this.hashes);
   }
 
   private render(rt: THREE.WebGLRenderTarget): THREE.Texture {
@@ -230,23 +390,5 @@ export class PhysicalSky {
     gl.xr.enabled = xr;
     gl.autoClear = auto;
     return rt.texture;
-  }
-
-  /** The sky's light on level ground: sum of L cos(theta) d(omega) over the upper half of the small equirect. */
-  private measure(): number {
-    this.render(this.small);
-    this.gl.readRenderTargetPixels(this.small, 0, 0, 32, 16, this.px);
-    const W = 32;
-    const H = 16;
-    let e = 0;
-    for (let j = H / 2; j < H; j++) {
-      const el = ((j + 0.5) / H - 0.5) * Math.PI;
-      const dw = ((2 * Math.PI) / W) * (Math.PI / H) * Math.cos(el);
-      for (let i = 0; i < W; i++) {
-        const o = (j * W + i) * 4;
-        e += (LUMA[0] * this.px[o] + LUMA[1] * this.px[o + 1] + LUMA[2] * this.px[o + 2]) * Math.sin(el) * dw;
-      }
-    }
-    return e;
   }
 }

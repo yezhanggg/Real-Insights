@@ -1,4 +1,4 @@
-"""Map shapes for the boundary layers: states, counties, cities and towns, ZIPs and tracts as PMTiles, beside a release.
+"""Map shapes for the boundary layers: states, metro areas, counties, cities and towns, ZIPs and tracts as PMTiles, beside a release.
 
     python pipeline/build_tiles.py                          # every level and state, into the newest data/out/<release>/tiles/
     python pipeline/build_tiles.py --states pa,nj           # some states (states and counties are always national)
@@ -6,14 +6,15 @@
 
 Writes:
     tiles/state.pmtiles           every state (zoom 0-8), layer "state"
+    tiles/metro.pmtiles           every metro area, OMB July 2023 (zoom 2-10), layer "metro"
     tiles/county.pmtiles          every county (zoom 2-10), layer "county"
     tiles/town/<st>.pmtiles       a state's cities and towns (zoom 5-13), layer "town"
     tiles/zip/<st>.pmtiles        a state's ZIPs, filed under their main county's state (zoom 5-12), layer "zip"
     tiles/tract/<st>.pmtiles      a state's tracts (zoom 6-13), layer "tract"
     tiles/index.json              each state's bounding box and which files it has, so the map loads only what is in view
 
-Each shape carries its place token, `t` (pa, county/42101, pa/philadelphia, zip/19104, tract/42101000500), and for
-states, counties and towns its name, `n` (ZIP and tract names are read off the token). The values are not in the
+Each shape carries its place token, `t` (pa, metro/pittsburgh, county/42101, pa/philadelphia, zip/19104,
+tract/42101000500), and for states, metros, counties and towns its name, `n` (ZIP and tract names are read off the token). The values are not in the
 tiles: clicking a shape opens its datasheet from /api/data, so the numbers always come with their source and vintage
 and the tiles don't change when the numbers do.
 
@@ -39,10 +40,10 @@ import geopandas as gpd  # noqa: E402
 import pandas as pd  # noqa: E402
 
 from realinsights.release.common import OUT, STATES, STRONG_MCD, log, set_acs_year  # noqa: E402
-from realinsights.release.geo import ZCTA_COUNTY, RAW, Geo, download, shapes  # noqa: E402
+from realinsights.release.geo import ZCTA_COUNTY, RAW, Geo, download, metros, shapes  # noqa: E402
 
 ABBR = {f: a for f, (a, _, _) in STATES.items()}
-LEVELS = ("state", "county", "town", "zip", "tract")
+LEVELS = ("state", "metro", "county", "town", "zip", "tract")
 
 
 def tippecanoe(src: Path, dest: Path, layer: str, minz: int, maxz: int) -> None:
@@ -124,6 +125,17 @@ def main() -> None:
         tippecanoe(write(s, tmp / "state.geojson"), out / "state.pmtiles", "state", 0, 8)
         index["levels"]["state"] = True
 
+    if "metro" in levels:
+        log("metro areas")
+        m = metros()
+        cb = shapes("cbsa")
+        cb = cb[cb["GEOID"].isin(m.by_cbsa)].copy()  # metropolitan areas only (LSAD M1), as the release lists them
+        cb["t"] = cb["GEOID"].map(m.by_cbsa)
+        cb["n"] = cb["GEOID"].map(dict(zip(m.rows["cbsa"], m.rows["name"])))
+        tippecanoe(write(cb, tmp / "metro.geojson"), out / "metro.pmtiles", "metro", 2, 10)
+        index["levels"]["metro"] = True
+        log(f"  {len(cb):,} of {len(m):,} metros drawn")
+
     c = shapes("county")
     for f, g in c.to_crs("EPSG:4326").groupby("STATEFP"):
         if f in ABBR:
@@ -175,6 +187,8 @@ def main() -> None:
         index["levels"]["county"] = True
     if (out / "state.pmtiles").exists():
         index["levels"]["state"] = True
+    if (out / "metro.pmtiles").exists():
+        index["levels"]["metro"] = True
     index_path.write_text(json.dumps(index, separators=(",", ":")))
     shutil.rmtree(tmp, ignore_errors=True)
     big = [(p, p.stat().st_size) for p in out.rglob("*.pmtiles") if p.stat().st_size > 50e6]

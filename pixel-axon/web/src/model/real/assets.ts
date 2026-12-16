@@ -2,6 +2,11 @@
 // the photo's shadow-lift mask, and the full-resolution photo tiles, streamed in for the part of the box in view when
 // the camera is close. (The sky is made in the browser: sky.ts.)
 import * as THREE from "three";
+import { wake } from "../../scene/frameloop";
+
+/** Run when the page is idle (requestIdleCallback where there is one), at the latest after `ms`. */
+const idle = (fn: () => void, ms = 400) =>
+  typeof requestIdleCallback === "function" ? requestIdleCallback(fn, { timeout: ms }) : setTimeout(fn, 16);
 
 export type TexInfo = { file: string; size_m: number; source?: string; licence?: string };
 export type TilesInfo = { dir: string; grid: number; px: number; pattern: string };
@@ -61,6 +66,9 @@ export class PhotoTiles {
     private readonly overviewPx: number,
     blank: THREE.Texture,
     private readonly aniso: number,
+    /** when given, a decoded tile is uploaded (with its mipmaps) at idle time, before any frame samples it: a 4096 px
+     *  upload takes 30-50 ms, which would otherwise land inside the frame that first draws the tile */
+    private readonly gl: THREE.WebGLRenderer | null = null,
   ) {
     this.grid = info.grid;
     for (let i = 0; i < SLOTS; i++) this.slots.push({ tex: { value: blank }, slot: new THREE.Vector4(-1, -1, 0, 0), key: null, target: 0 });
@@ -86,11 +94,27 @@ export class PhotoTiles {
         t.loading = true;
         const tile = t;
         loadBitmapTexture(this.url(c, r), true)
-          .then((tex) => {
-            tex.anisotropy = this.aniso;
-            tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-            tile.tex = tex;
-          })
+          .then(
+            (tex) =>
+              new Promise<void>((done) => {
+                tex.anisotropy = this.aniso;
+                tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+                const ready = () => {
+                  tile.tex = tex;
+                  wake(2); // the next frame fades it in
+                  done();
+                };
+                if (!this.gl) return ready();
+                idle(() => {
+                  try {
+                    this.gl!.initTexture(tex);
+                  } catch {
+                    /* uploaded on first use instead */
+                  }
+                  ready();
+                });
+              }),
+          )
           .catch((err) => {
             console.warn("photo tile:", err);
             tile.failed = true;

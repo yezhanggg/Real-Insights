@@ -1,0 +1,70 @@
+/* The Traffic card (left) and a street's readout (right): the viewer's tokens (styles.css), violet for measured. */
+.traffic-card { display: grid; gap: 8px; }
+.traffic-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.traffic-head h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--ink); }
+.traffic-switch { position: relative; flex: none; width: 36px; height: 21px; padding: 0; border: 0; border-radius: 999px; background: var(--rule); cursor: pointer; transition: background 0.2s; }
+.traffic-switch > span:first-child { position: absolute; top: 2.5px; left: 2.5px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(22 14 43 / 0.2); transition: transform 0.3s var(--spring); }
+.traffic-switch.on { background: var(--violet); }
+.traffic-switch.on > span:first-child { transform: translateX(15px); }
+.traffic-body { display: grid; gap: 9px; }
+.traffic-note { margin: 0; font-size: 12px; line-height: 1.45; color: var(--muted); }
+.traffic-note.warn { color: #b45309; }
+.traffic-time { display: grid; grid-template-columns: 34px minmax(0, 1fr) 62px; align-items: center; gap: 10px; padding: 0 2px; }
+.traffic-time input[type="range"] { height: 32px; }
+.traffic-clock { font-size: 13px; font-weight: 600; color: var(--ink); text-align: right; white-space: nowrap; }
+.traffic-play { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: var(--violet); color: #fff; cursor: pointer; box-shadow: 0 4px 12px rgb(124 58 237 / 0.28); transition: background 0.15s, transform 0.25s var(--spring), box-shadow 0.25s; }
+.traffic-play svg { width: 15px; height: 15px; fill: currentColor; }
+.traffic-play:hover { background: var(--violet-hover); transform: scale(1.06); }
+.traffic-play:active { transform: scale(0.94); }
+.traffic-play.on { box-shadow: 0 0 0 5px var(--violet-tint), 0 4px 12px rgb(124 58 237 / 0.28); }
+.traffic-play:disabled { opacity: 0.45; cursor: default; transform: none; }
+.traffic-speed > button, .traffic-mode > button { min-height: 28px; font-size: 12.5px; }
+.traffic-show { display: flex; flex-wrap: wrap; gap: 6px; }
+.traffic-show > button { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px 0 8px; border: 0; border-radius: 999px; background: var(--well); box-shadow: inset 0 0 0 1px var(--rule); color: var(--muted); font-size: 12.5px; font-weight: 500; cursor: pointer; transition: color 0.15s, background 0.15s, box-shadow 0.15s; }
+.traffic-show > button[aria-pressed="true"] { background: #fff; color: var(--ink); box-shadow: inset 0 0 0 1px var(--violet-ring); }
+.traffic-show .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
+.traffic-show button[aria-pressed="true"] .dot.veh { background: #475569; }
+.traffic-show button[aria-pressed="true"] .dot.bus { background: #1d4ed8; }
+.traffic-show button[aria-pressed="true"] .dot.bike { background: #d97706; }
+.traffic-show button[aria-pressed="true"] .dot.ped { background: #7c3aed; }
+.traffic-status { margin: 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.traffic-status b { color: var(--ink); font-weight: 600; }
+.traffic-onein { color: #b45309; font-weight: 500; }
+.traffic-legend { display: grid; gap: 4px; padding: 8px 10px; border-radius: 12px; background: var(--well); font-size: 12px; line-height: 1.4; color: var(--muted); }
+.traffic-legend > div { display: flex; align-items: baseline; gap: 8px; }
+.traffic-legend b { color: var(--ink); font-weight: 600; }
+.swatch { flex: none; width: 18px; height: 0; border-top: 3px solid var(--violet); transform: translateY(-3px); }
+.swatch.modelled { border-top: 3px dashed var(--faint); }
+.traffic-check { display: flex; align-items: center; gap: 7px; margin-top: 2px; cursor: pointer; color: var(--ink); }
+.traffic-check input { accent-color: var(--violet); margin: 0; }
+.traffic-methods { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+.traffic-methods > span { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
+/* the readout: inside the right panel's Traffic tab (ui/shell/Details.tsx) */
+.traffic-readout { display: grid; gap: 9px; animation: fadein 0.25s ease both; }
+.traffic-readout-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.traffic-eyebrow { font-size: 10.5px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); }
+.traffic-readout h2 { margin: 1px 0 2px; font-family: var(--display); font-size: 16px; line-height: 1.2; letter-spacing: -0.01em; }
+.traffic-sub { font-size: 12px; color: var(--muted); }
+.traffic-answer { margin: 0; font-size: 13px; line-height: 1.45; color: var(--ink); }
+.traffic-dir { display: grid; gap: 5px; padding-top: 8px; border-top: 1px solid var(--rule); }
+.traffic-dir h3 { display: flex; align-items: baseline; justify-content: space-between; margin: 0; font-size: 12.5px; font-weight: 600; }
+.traffic-dir h3 span { font-size: 11px; font-weight: 400; color: var(--faint); }
+.traffic-bars { width: 100%; height: auto; display: block; }
+.traffic-bars rect { fill: var(--violet-ring); }
+.traffic-bars.modelled rect { fill: #d6d3e4; }
+.traffic-bars rect.now { fill: var(--violet); }
+.traffic-bars text { font-size: 9px; fill: var(--faint); }
+.traffic-src { margin: 0; font-size: 12px; line-height: 1.45; color: var(--muted); }
+.traffic-src b { color: var(--ink); font-weight: 600; }
+.traffic-src.measured b { color: var(--violet); }
+.traffic-err { display: block; margin-top: 2px; }
+.traffic-figs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0; }
+.traffic-figs > div { padding: 5px 7px; border-radius: 10px; background: var(--well); }
+.traffic-figs dt { font-size: 10.5px; color: var(--muted); }
+.traffic-figs dd { margin: 0; font-size: 13px; font-weight: 600; color: var(--ink); }
+.traffic-figs small { display: block; font-size: 10.5px; font-weight: 400; color: var(--faint); }
+@media (prefers-reduced-motion: reduce) {
+  .traffic-switch > span:first-child, .traffic-play { transition: none; }
+  .traffic-readout { animation: none; }
+}

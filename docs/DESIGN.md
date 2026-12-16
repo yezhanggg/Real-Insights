@@ -4,7 +4,7 @@ Vision REAL uses the **VisionPitts design system**: white and clean, violet as t
 
 ## Layout
 
-Every page except the map tool has the same header in the same place (`SiteHeader.tsx`, mounted once by `App.tsx`): the site's name on the left (no logo; "REAL" in a violet gradient, which wipes in once over a violet block with a cursor that then fade away, `ui/text-loop.tsx`), the **Explore map** and **Insights** links in the middle, and one button, **Subscribe**, on the right. On phones the two links drop to their own row.
+Every page except the map tool has the same header in the same place (`SiteHeader.tsx`, mounted once by `App.tsx`): the site's name on the left (no logo; "REAL" in a violet gradient, which wipes in once over a violet block with a cursor that then fade away, `ui/text-loop.tsx`), the **Map** and **Insights** links in the middle, and one button, **Subscribe**, on the right. On phones the two links drop to their own row.
 
 | Screen | Layout |
 |---|---|

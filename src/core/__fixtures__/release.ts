@@ -1,5 +1,5 @@
-// A tiny data release for tests: Pennsylvania, two counties, three towns, five tracts. The figures are shaped like
-// the real ones but are FIXTURES for tests, not published data.
+// A tiny data release for tests: Pennsylvania, two metro areas, two counties, three towns, five tracts. The figures
+// are shaped like the real ones but are FIXTURES for tests, not published data.
 import type { AdjacencyShard, Release, ScreenIndex, SearchIndex, SeriesShard, TableShard } from '../types.js';
 
 const R = 'fixture-2026-11-21';
@@ -12,6 +12,8 @@ const fieldsAcs = Object.fromEntries(ACS_FIELDS.map((f) => [f, acs]));
 const lodes = { source: 'lodes', vintage: '2024' };
 const placeFields = { ...fieldsAcs, population: pep, permits_units_10yr: bps, permits_units_5plus_10yr: bps, permits_pct_5plus_10yr: der, jobs: lodes, pct_jobs_high_wage: lodes, jobs_per_resident: { source: 'derived', vintage: '2024' } };
 const tractFields = { ...fieldsAcs, population: acs };
+const metroFields = { ...placeFields, gdp: { source: 'bea', vintage: '2024' }, gdp_growth_yearly: { source: 'derived', vintage: '2019-2024' } };
+const SUMMED = (n: number, src: string) => `Summed from the metro's ${n} counties (${src}).`;
 
 const us: TableShard = {
   level: 'us',
@@ -46,6 +48,31 @@ const counties: TableShard = {
   rows: [
     { t: 'county/42101', n: 'Philadelphia County', k: 'county', p: ['pa', 'region/northeast', 'us'], v: { population: 1574281, median_gross_rent: [1397, 9], median_household_income: [61953, 512], pct_renter: [48.2, 0.4] } },
     { t: 'county/42003', n: 'Allegheny County', k: 'county', p: ['pa', 'region/northeast', 'us'], v: { population: 1224825, median_gross_rent: [1150, 10] } },
+  ],
+};
+const metros: TableShard = {
+  level: 'metro',
+  shard: 'metro',
+  release: R,
+  fields: metroFields,
+  rows: [
+    {
+      t: 'metro/philadelphia-camden-wilmington',
+      n: 'Philadelphia-Camden-Wilmington, PA-NJ-DE-MD',
+      k: 'metro',
+      p: ['us'],
+      lat: 39.895,
+      lon: -75.312,
+      a: 4603.2,
+      v: { population: 6329118, median_gross_rent: [1428, 7], median_household_income: [90420, 380], pct_renter: [31.7, 0.2], jobs: 2901000, pct_jobs_high_wage: 63.1, jobs_per_resident: 0.46, gdp: 582085786000, gdp_growth_yearly: null },
+      m: { gdp_growth_yearly: 'not_loaded' },
+      x: {
+        jobs: SUMMED(11, 'LEHD LODES, jobs by workplace'),
+        gdp: SUMMED(11, 'BEA county accounts'),
+        gdp_growth_yearly: 'BEA publishes real GDP for metro areas only through its API; chained dollars do not add up across counties, so this release does not sum them.',
+      },
+    },
+    { t: 'metro/pittsburgh', n: 'Pittsburgh, PA', k: 'metro', p: ['us'], lat: 40.434, lon: -79.831, a: 5282.6, v: { population: 2421992, median_gross_rent: [1032, 8], median_household_income: [74270, 520], pct_renter: [30.2, 0.3] } },
   ],
 };
 const towns: TableShard = {
@@ -137,7 +164,7 @@ const release: Release = {
   id: R,
   built: '2026-11-21T00:00:00Z',
   vintages: { acs5: '2020-2024', pep: '2025', bps: '2025' },
-  counts: { state: 1, county: 2, town: 3, tract: 5 },
+  counts: { state: 1, metro: 2, county: 2, town: 3, tract: 5 },
   cpi: { '2009': 214.537, '2014': 236.736, '2019': 255.657, '2024': 313.689 },
 };
 const search: SearchIndex = {
@@ -151,6 +178,18 @@ const search: SearchIndex = {
     ['pa/scranton', 'Scranton', 'town', 'Pennsylvania', 75514],
     ['pa/new-philadelphia', 'New Philadelphia', 'town', 'Pennsylvania', 1062],
     ['pa/mt-lebanon', 'Mount Lebanon Township', 'town', 'Pennsylvania', 33370],
+    ['metro/philadelphia-camden-wilmington', 'Philadelphia-Camden-Wilmington, PA-NJ-DE-MD', 'metro', 'Metro area', 6329118],
+    ['metro/pittsburgh', 'Pittsburgh, PA', 'metro', 'Metro area', 2421992],
+  ],
+};
+const screenMetro: ScreenIndex = {
+  level: 'metro',
+  release: R,
+  fields: ['population', 'median_gross_rent'],
+  prov: { population: pep, median_gross_rent: acs },
+  rows: [
+    ['metro/philadelphia-camden-wilmington', 'Philadelphia-Camden-Wilmington, PA-NJ-DE-MD', 'pa-nj-de-md', 6329118, 1428],
+    ['metro/pittsburgh', 'Pittsburgh, PA', 'pa', 2421992, 1032],
   ],
 };
 const screenTown: ScreenIndex = {
@@ -171,12 +210,20 @@ export const FIXTURE: Record<string, unknown> = {
   release,
   search,
   'screen/town': screenTown,
+  'screen/metro': screenMetro,
   'table/us': us,
   'table/state': states,
+  'table/metro': metros,
   'table/county/42': counties,
   'table/town/42': towns,
   'table/tract/42101': tracts,
   'adj/42101': adj,
   'within/42': { state: 'pa', release: R, within: { 'pa/philadelphia': { tract: tracts.rows.map((r) => r.t) }, 'county/42101': { town: ['pa/philadelphia'] } } },
   'series/town/42': townSeries,
+  'within/metro/philadelphia-camden-wilmington': {
+    metro: 'metro/philadelphia-camden-wilmington',
+    release: R,
+    within: { 'metro/philadelphia-camden-wilmington': { county: ['county/42101'], town: ['pa/philadelphia'], tract: tracts.rows.map((r) => r.t) } },
+  },
+  'within/metro/pittsburgh': { metro: 'metro/pittsburgh', release: R, within: { 'metro/pittsburgh': { county: ['county/42003'], town: ['pa/pittsburgh'] } } },
 };

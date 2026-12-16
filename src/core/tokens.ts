@@ -1,5 +1,5 @@
 // Place tokens: the one address every tool uses.
-//   us · region/northeast · pa · county/42101 · pa/philadelphia (a town) · zip/19104 · tract/42101000500
+//   us · region/northeast · pa · metro/pittsburgh · county/42101 · pa/philadelphia (a town) · zip/19104 · tract/42101000500
 import type { Level } from './types.js';
 
 /** [abbreviation, FIPS, name, region] */
@@ -46,6 +46,8 @@ export function parse(raw: string): Parsed | null {
   let m = t.match(/^region\/(northeast|midwest|south|west)$/);
   if (m) return { token: t, level: 'region', shard: 'table/us' };
   if (/^[a-z]{2}$/.test(t) && byAbbr.has(t)) return { token: t, level: 'state', state: t, shard: 'table/state' };
+  // A metro area (OMB July 2023): the slug of its CBSA title; it may cross state lines, so it has no state.
+  if (/^metro\/[a-z0-9][a-z0-9-]*$/.test(t)) return { token: t, level: 'metro', shard: 'table/metro' };
   m = t.match(/^county\/(\d{5})$/);
   if (m) {
     const st = stateFromFips(m[1].slice(0, 2));
@@ -78,6 +80,7 @@ export const LEVEL_LABEL: Record<Level, string> = {
   us: 'Nation',
   region: 'Region',
   state: 'State',
+  metro: 'Metro area',
   county: 'County',
   town: 'City or town',
   zip: 'ZIP code',
@@ -88,7 +91,7 @@ export const LEVEL_LABEL: Record<Level, string> = {
 export function benchmarkTokens(level: Level, parents: string[]): string[] {
   if (level === 'us') return [];
   const county = parents.find((p) => p.startsWith('county/'));
-  const state = parents.find((p) => /^[a-z]{2}$/.test(p));
+  const state = parents.find((p) => /^[a-z]{2}$/.test(p) && p !== 'us');
   const out: string[] = [];
   if ((level === 'tract' || level === 'town' || level === 'zip') && county) out.push(county);
   if (level !== 'state' && level !== 'region' && state) out.push(state);

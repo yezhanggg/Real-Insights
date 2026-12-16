@@ -1,0 +1,90 @@
+/* The dossier in the details panel. The sections keep the old card's classes (building-card.css, scoped under
+   .bcard); this file adds what the panel needs: rows, the answer line, folds,
+   web claims beside dataset facts, "sources differ", the floor plates and the timeline. */
+
+.dossier { font-size: 13px; }
+.dossier .bc-rows { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; }
+.dossier .bc-row { grid-template-columns: 112px minmax(0, 1fr) auto; font-size: 13px; }
+.dossier .bc-stats { margin: 10px 0 0; }
+.dossier .bc-badges { margin: 10px 0 0; }
+.dossier .bc-h { margin: 16px 0 6px; }
+.dossier > .bc-h:first-child { margin-top: 2px; }
+@container (max-width: 420px) {
+  .dossier .bc-row { grid-template-columns: 92px minmax(0, 1fr) auto; font-size: 12.5px; }
+}
+
+/* the answer first: one sentence, every number traced */
+.answer { margin: 2px 0 0; font-family: var(--display); font-size: 17px; font-weight: 500; line-height: 1.45; letter-spacing: -0.005em; color: var(--ink); }
+.traced { display: inline; padding: 0; border: 0; background: none; font: inherit; font-weight: 700; color: var(--ink); text-decoration: underline dotted var(--violet-ring) 2px; text-underline-offset: 4px; cursor: help; }
+.traced:hover, .traced:focus-visible { color: var(--violet); text-decoration-color: var(--violet); }
+
+/* folds inside the panel (FoldCard.tsx Fold) */
+.folds { display: grid; gap: 6px; margin-top: 14px; }
+.fold { border-radius: 14px; background: #fff; box-shadow: 0 0 0 1px var(--rule); }
+.fold.open { box-shadow: 0 0 0 1px var(--violet-tint); }
+.fold-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 42px; padding: 8px 12px 8px 14px; border: 0; border-radius: 14px; background: none; color: var(--ink); text-align: left; cursor: pointer; }
+.fold-row:hover { background: var(--violet-soft); }
+.fold-row-title { flex: 1 1 auto; font-size: 13.5px; font-weight: 600; }
+.fold-row-hint { color: var(--faint); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fold-inner { padding: 2px 14px 12px; }
+
+/* web claims */
+.bcard .bc-chip.web { display: inline-block; max-width: 140px; overflow: hidden; text-overflow: ellipsis; background: var(--violet-soft); color: var(--violet-hover); box-shadow: inset 0 0 0 1px var(--violet-tint); text-decoration: none; vertical-align: 1px; }
+.bcard .bc-chip.web:hover { background: var(--violet-tint); text-decoration: none; }
+.bcard .bc-chip.web.low { background: #fffbeb; color: #92400e; box-shadow: inset 0 0 0 1px #fde68a; }
+.bcard .bc-chip.web.nd { background: var(--well); color: var(--faint); box-shadow: none; }
+.bc-row.web dt::after { content: " · web"; color: var(--faint); font-size: 11px; }
+.web-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 8px; }
+.web-tag { padding: 1px 8px; border-radius: 999px; background: var(--violet); color: #fff; font-size: 11px; font-weight: 600; letter-spacing: 0.02em; }
+.web-when { color: var(--muted); font-size: 12px; }
+.web-summary { margin: 0; font-size: 13px; line-height: 1.55; }
+.corro .bc-chip { margin-left: 2px; }
+.bc-notfound { margin: 6px 0 0; padding: 0 0 0 16px; color: var(--faint); font-size: 12px; line-height: 1.45; }
+
+/* the web and a dataset disagree */
+.differ { margin: 10px 0 4px; padding: 9px 11px; border-radius: 12px; background: #fffbeb; box-shadow: inset 0 0 0 1px #fde68a; }
+.differ-h { margin: 0 0 4px; color: #92400e; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
+.differ ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.differ li { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 2px 8px; font-size: 12.5px; line-height: 1.4; }
+.differ-f { grid-row: span 2; color: #92400e; font-weight: 600; text-transform: capitalize; }
+.differ-ours::before { content: "Datasets: "; color: var(--muted); }
+.differ-web::before { content: "Web: "; color: var(--muted); }
+
+/* plan links */
+.bc-plans { margin: 4px 0 6px; padding: 0; list-style: none; display: grid; gap: 8px; }
+.bc-plans li { padding: 8px 10px; border-radius: 10px; background: var(--well); font-size: 13px; }
+
+/* schematic floor plates */
+.plates { margin: 2px 0 6px; }
+.plates-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.plates-tag { font-family: var(--display); font-size: 13px; font-weight: 600; }
+.plates-view { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; align-items: stretch; }
+.ruler { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; min-height: 180px; }
+.ruler li { display: flex; min-height: 4px; }
+.ruler button { flex: 1; width: 100%; padding: 0; border: 0; border-radius: 4px; background: var(--violet-tint); cursor: pointer; transition: background 0.15s, transform 0.2s var(--spring); }
+.ruler button:hover { background: var(--violet-ring); }
+.ruler button[aria-pressed="true"] { background: var(--violet); }
+.plan { margin: 0; padding: 8px; border-radius: 14px; background: var(--stage); box-shadow: inset 0 0 0 1px var(--rule); }
+.plan svg { display: block; width: 100%; height: 200px; }
+.plan-ghost { fill: none; stroke: var(--violet-tint); stroke-width: 0.6; }
+.plan-plate { fill: rgb(124 58 237 / 0.12); stroke: var(--violet); stroke-width: 1.6; stroke-linejoin: round; }
+.plan-core { fill: rgb(124 58 237 / 0.06); stroke: var(--violet-hover); stroke-width: 1.2; stroke-dasharray: 4 3; }
+.plan-scale { stroke: var(--ink); stroke-width: 2; }
+.plan figcaption { margin-top: 6px; color: var(--muted); font-size: 12px; }
+.plan figcaption b { color: var(--ink); font-weight: 600; }
+
+/* the web timeline */
+.timeline { margin: 2px 0 8px; padding: 0; list-style: none; display: grid; gap: 0; }
+.timeline li { position: relative; display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 10px; padding: 0 0 12px; }
+.timeline li::before { content: ""; position: absolute; left: 84px; top: 7px; bottom: -7px; width: 1px; background: var(--violet-tint); }
+.timeline li:last-child::before { display: none; }
+.timeline li::after { content: ""; position: absolute; left: 81px; top: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--violet); box-shadow: 0 0 0 3px #fff; }
+.tl-year { font-family: var(--display); font-weight: 700; font-size: 12.5px; white-space: nowrap; text-align: right; padding-right: 12px; }
+.tl-text { font-size: 13px; line-height: 1.5; }
+.tl-kind { color: var(--violet); font-weight: 600; }
+.tl-src { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+
+/* a storey count from a source other than OPA names it beside the number */
+.dossier .bc-stats span .bc-chip { margin-left: 4px; font-size: 9.5px; line-height: 14px; vertical-align: 1px; }
+/* research that found nothing: one line and why */
+.web-none .web-why { font-style: normal; }

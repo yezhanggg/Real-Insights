@@ -25,8 +25,11 @@ from realinsights.release import acs as ACS  # noqa: E402
 from realinsights.release import common  # noqa: E402
 from realinsights.release.common import OUT, REGION_NAMES, STATES, load_fields, log, write_gz  # noqa: E402
 from realinsights.release.geo import Geo, adjacency, areas, within  # noqa: E402
+from realinsights.release.geo import DELINEATION_VINTAGE, metro_note, metro_within, metros as metro_areas  # noqa: E402
 from realinsights.release.other import bea, bps, cpi, imputed_note, job_fields, lodes, pep, permit_fields, yearly  # noqa: E402
+from realinsights.release.other import bea_combos, bea_metro, bps_metro  # noqa: E402
 from realinsights.release.owners import METHOD as OWNERS, Ownership  # noqa: E402
+from realinsights.release.extras import Extras  # noqa: E402
 from realinsights.paths import ROOT  # noqa: E402
 
 import yaml  # noqa: E402
@@ -72,6 +75,7 @@ class Builder:
         self.weights = {m: model_weights(m, m in drafts) for m in {f["model"] for f in load_fields() if f.get("model")}}
         self.fields = [f for f in load_fields() if not f.get("model") or self.weights.get(f["model"]) is not None]
         self.owners: Ownership | None = None  # ownership fields from county parcel records (owners.py)
+        self.extras: Extras | None = None  # need, risk and access; the seven metros in depth (extras.py)
         self.acs_vintage = common.window_label(common.ACS_YEAR)
         w = common.acs_windows()
         self.acs_gap = w[-1] - w[-2]
@@ -118,7 +122,7 @@ class Builder:
             elif fid == "population_growth_5yr":
                 v = f"2020-{pep_year}"
             elif fid == "density":
-                v = str(pep_year) if level in ("us", "region", "state", "county", "town") else self.acs_vintage
+                v = str(pep_year) if level in ("us", "region", "state", "metro", "county", "town") else self.acs_vintage
             else:
                 v = ten
             out[fid] = {"source": src, "vintage": v}
@@ -169,7 +173,7 @@ class Builder:
             v.update(job_fields(jobs))
             if pe:
                 v["jobs_per_resident"] = round(jobs[0] / pe, 2)
-        if level in ("us", "region", "state", "county", "town"):
+        if level in ("us", "region", "state", "metro", "county", "town"):
             if permits:
                 pv, pm, _ = permit_fields(permits, self.bps_years)
                 v.update(pv)
@@ -238,9 +242,127 @@ class Builder:
     def _fields_at(self, level: str) -> list[str]:
         return [f["id"] for f in self.fields if level in f["levels"]]
 
+    def metro_redrawn(self, windows: list[int]) -> dict[int, set[str]]:
+        """For each earlier ACS window, the metros OMB drew differently then (they gained or lost counties): the
+        metro's published population that window differs from the sum of its counties of today. The ACS controls
+        both to the same population estimates, so the same counties give exactly the same total."""
+        out: dict[int, set[str]] = {}
+        for w in windows:
+            pub = ACS.fetch("metro", ["B01003_001"], w, moe=False)
+            cty = ACS.fetch("county", ["B01003_001"], w, moe=False)
+            out[w] = set()
+            for tok, members in self.metros.members.items():
+                total = pub.get(self.metros.cbsa[tok], {}).get("B01003_001E")
+                parts = [cty.get(c, {}).get("B01003_001E") for c in members]
+                if total is None or any(p is None for p in parts) or abs(sum(parts) - total) > 1:
+                    out[w].add(tok)
+            log(f"  metros drawn otherwise in ACS {common.window_label(w)}: {len(out[w])} of {len(self.metros)}")
+        return out
+
+    def metro_rows(self, P: dict, B: dict, E: dict, J: dict, J0: dict, acs: dict, acs_series, agrow, past: list[int],
+                   counties) -> tuple[list[dict], dict, list[list], list[dict]]:
+        """The metro rows (OMB July 2023 metropolitan statistical areas), their series, search entries and screen rows.
+
+        ACS: read at the metro (CBSA) geography, with margins; history only for windows when the metro had today's
+        counties. Population: the Census's metro estimates. Permits: the Census's metro files, earlier years summed
+        from counties (bps_metro). Jobs (LODES), GDP and personal income (BEA): summed from the member counties, and
+        each value says so. Real GDP growth is not summed (chained dollars don't add)."""
+        M = self.metros
+        combos = bea_combos(E, counties)
+        permits, permit_note = bps_metro(B, M.members, M.by_cbsa)
+        redrawn = self.metro_redrawn(past)
+        both = lambda fips: J["years"].get(fips) == J["year"] and fips in J0["years"]
+        rows, ser, search, screen = [], {}, [], []
+        growth_fields = ("income_growth_yearly", "rent_growth_yearly", "home_value_growth_yearly")
+        for r in M.rows.itertuples():
+            tok, code, members = r.token, r.cbsa, list(r.counties)
+            sts = sorted({c[:2] for c in members})
+            notes: dict[str, str] = {}
+            pop = P["metro"].get(code)
+            aser = acs_series("metro", code)
+            # A window when OMB drew the metro with other counties is no history point, and gives no growth.
+            gone = [w for w in past if tok in redrawn.get(w, ())]
+            for w in gone:
+                i = past.index(w)
+                for pts in aser.values():
+                    pts[i] = None
+            aser = {k: pts for k, pts in aser.items() if sum(p is not None for p in pts) >= 2}
+            if past and past[-1] in gone:
+                why = (f"The ACS {common.window_label(past[-1]).replace('-', '–')} used OMB's earlier map of this metro, with other counties, "
+                       f"so the two windows cover different areas and no growth is computed.")
+                notes.update({k: why for k in growth_fields})
+            # Jobs: LODES summed from the member counties. Every county has jobs, so one LODES doesn't list is a
+            # mismatch of geography, not zero: the metro then has no figure.
+            jparts = [J["county"].get(c) for c in members]
+            jobs = [sum(p[0] for p in jparts), sum(p[1] for p in jparts)] if all(p is not None for p in jparts) else None
+            jgrowth = None
+            if jobs is not None and all(both(s) for s in sts):
+                before = [J0["county"].get(c) for c in members]
+                jgrowth = yearly(sum(x[0] for x in before), jobs[0], 5) if all(x is not None for x in before) else None
+            jkeys = ("jobs", "pct_jobs_high_wage", "jobs_per_resident", "jobs_growth_yearly")
+            if jobs is not None:
+                notes.update({k: metro_note(M, tok, "LEHD LODES, jobs by workplace") for k in jkeys})
+                if jgrowth is None:
+                    late = [STATES[s][1] for s in sts if not both(s)]
+                    notes["jobs_growth_yearly"] = (f"LODES has no {self.lodes_base} file, or no {J['year']} file, for {' and '.join(late)}, so five-year job "
+                                                   f"growth can't be measured for this metro." if late else "LODES has no figure for five years ago here.")
+                notes["jobs_per_resident"] = f"Jobs {metro_note(M, tok, 'LEHD LODES')[0].lower()}{metro_note(M, tok, 'LEHD LODES')[1:-1]}, over the metro's population."
+            elif "72" in sts:
+                notes.update({k: "LODES does not cover Puerto Rico." for k in jkeys})
+            else:
+                gone_st = [STATES[s][1] for s in sts if s not in J["years"]]
+                why = (f"This build did not load jobs for {' and '.join(gone_st)}." if self.only and any(s not in self.only for s in sts)
+                       else f"LODES has no recent file for {' and '.join(gone_st)}." if gone_st
+                       else "LODES lists no jobs for one of this metro's counties, so they are not added up.")
+                notes.update({k: why for k in jkeys})
+            jyears = {J["years"].get(s) for s in sts} - {None}
+            prov = None
+            if jobs is not None and jyears and jyears != {J["year"]}:
+                y0 = min(jyears)
+                prov = {f: {"source": "lodes" if f != "jobs_per_resident" else "derived", "vintage": str(y0)} for f in ("jobs", "pct_jobs_high_wage", "jobs_per_resident")}
+            # GDP and personal income: BEA's county figures, summed (BEA's metro figures are the same sums).
+            bv, bwhy = bea_metro(E, members, combos)
+            for k in ("gdp", "personal_income_per_capita"):
+                if bv.get(k) is not None:
+                    notes[k] = metro_note(M, tok, "BEA county accounts")
+                else:
+                    notes[k] = bwhy or ("BEA's county accounts do not cover Puerto Rico." if "72" in sts else "BEA has no figure for one of this metro's counties.")
+            notes["gdp_growth_yearly"] = ("BEA publishes real GDP for metro areas only through its API; chained dollars do not add up across "
+                                          "counties, so this release does not sum them.")
+            row = self.row("metro", tok, r.name, "metro", ["us"], acs["metro"].get(code), pop, permits.get(tok) or None,
+                           r.ALAND_SQMI, r.INTPTLAT, r.INTPTLONG, permit_note=permit_note, prov_override=prov, jobs=jobs, notes=notes,
+                           extra={**agrow(aser), "jobs_growth_yearly": jgrowth, **{k: bv.get(k) for k in ("gdp", "personal_income_per_capita")}})
+            if "gdp_growth_yearly" in row["v"]:
+                row.setdefault("m", {})["gdp_growth_yearly"] = "not_loaded"
+            if row["v"].get("permits_units_10yr") is None:
+                why = ("The Census's county permit files use Connecticut's planning regions only from 2023, so ten years can't be added up for this metro." if "09" in sts
+                       else "The Census publishes permits for Puerto Rico's metros only from 2025." if "72" in sts
+                       else "The Census's permit files don't give all ten years for this metro's counties.")
+                row.setdefault("x", {}).update({k: why for k, val in row["v"].items() if k.startswith("permits_") and k.endswith("_10yr") and val is None})
+            # A note belongs only to a value it explains: a figure that is there needs no "why it is missing".
+            x = row.get("x", {})
+            for k in list(x):
+                if k in growth_fields and row["v"].get(k) is not None:
+                    del x[k]
+            rows.append(row)
+            s = dict(aser)
+            if pop:
+                s["population"] = pop
+            if permits.get(tok):
+                s["permits_units"] = permit_fields(permits[tok], self.bps_years)[2]
+            if s:
+                ser[tok] = s
+            p = pop[-1] if pop else (row["v"].get("population")[0] if isinstance(row["v"].get("population"), list) else row["v"].get("population"))
+            search.append([tok, r.name, "metro", "Metro area", p])
+            screen.append(row | {"_st": r.states.lower()})
+        log(f"  metros: {len(rows):,}")
+        return rows, ser, search, screen
+
     def put(self, key: str, obj: Any) -> None:
         if key == "release" and self.drafts:
             obj["drafts"] = sorted(self.drafts)  # built with methods not yet approved: publish_release.py refuses it
+        if self.extras:  # adds the need, risk, access and seven-metro values to the file
+            self.extras.augment(key, obj)
         if self.owners:  # adds the ownership values to the file, and writes its own files (owners/…, tract series)
             for k, o in self.owners.augment(key, obj):
                 self.bytes += write_gz(self.dir / f"{k}.json.gz", o)
@@ -256,6 +378,8 @@ class Builder:
         zips = geo.zips()
         tracts = geo.tracts(towns)
         area = areas(towns, counties, zips, tracts)
+        self.metros = metro_areas()
+        self.extras = Extras(towns, zips, tracts, self.only, self.fields, self.metros)
         if self.weights.get(OWNERS) is not None:
             self.owners = Ownership(towns, self.only)
         log("population estimates, permits, CPI")
@@ -326,9 +450,9 @@ class Builder:
         past = common.acs_windows()[:-1]
         log(f"ACS {self.acs_vintage} (with margins)")
         sts = sorted(self.only) if self.only else None
-        acs = {lv: ACS.fetch_level(lv, y, sts) for lv in ("us", "region", "state", "county", "place", "county subdivision", "zcta", "tract")}
+        acs = {lv: ACS.fetch_level(lv, y, sts) for lv in ("us", "region", "state", "metro", "county", "place", "county subdivision", "zcta", "tract")}
         log("ACS history windows")
-        hist = {y: {lv: ACS.fetch_level(lv, y, sts, series_only=True) for lv in ("us", "region", "state", "county", "place", "county subdivision")} for y in past}
+        hist = {y: {lv: ACS.fetch_level(lv, y, sts, series_only=True) for lv in ("us", "region", "state", "metro", "county", "place", "county subdivision")} for y in past}
         series_fields = [f["id"] for f in self.fields if f.get("series") == "acs_windows"]
         windows = [common.window_label(w) for w in common.acs_windows()]
 
@@ -403,6 +527,14 @@ class Builder:
             search.append([abbr, name, "state", "", pop[-1] if pop else _num(rows[-1]["v"].get("population"))])
         self.put("table/state", {"level": "state", "shard": "state", "release": self.release, "fields": self.prov("state", P["year"], self.bps_years), "rows": rows})
         self.put("series/state", {"level": "state", "shard": "state", "release": self.release, "fields": seriesmeta, "rows": ser})
+
+        # ---------------- metro areas (OMB July 2023), one file
+        log(f"metro areas (OMB {DELINEATION_VINTAGE})")
+        rows, ser, msearch, mscreen = self.metro_rows(P, B, E, J, J0, acs, acs_series, agrow, past, counties)
+        search.extend(msearch)
+        screens["metro"].extend(mscreen)
+        self.put("table/metro", {"level": "metro", "shard": "metro", "release": self.release, "fields": self.prov("metro", P["year"], self.bps_years), "rows": rows})
+        self.put("series/metro", {"level": "metro", "shard": "metro", "release": self.release, "fields": seriesmeta, "rows": ser})
 
         # ---------------- counties, by state
         cname = {}
@@ -489,6 +621,9 @@ class Builder:
             self.put(f"within/{st}", {"state": STATES[st][0], "release": self.release, "within": parents})
             n += len(parents)
         log(f"  within: {n:,} parents")
+        # A metro's counties, towns, ZIPs and tracts, through its member counties: one small file per metro.
+        for tok, kids in metro_within(self.metros, counties[counties["st"].map(self.keep)], towns, zips, tracts).items():
+            self.put(f"within/{tok}", {"metro": tok, "release": self.release, "within": {tok: kids}})
         if self.edges:
             pairs = 0
             for st in sorted(tracts["st"].unique()):
@@ -506,8 +641,8 @@ class Builder:
             prov = self.prov(lv, P["year"], self.bps_years)
             out = [[r["t"], r["n"], r["_st"], *[_num(r["v"].get(c)) for c in cols]] for r in rows]
             self.put(f"screen/{lv}", {"level": lv, "release": self.release, "fields": cols, "prov": {c: prov[c] for c in cols if c in prov}, "rows": out})
-        counts = {"state": len(STATES), "county": len(counties) if not self.only else int(counties["st"].isin(self.only).sum()), "town": len(towns), "zip": len(zips), "tract": len(tracts)}
-        self.put("release", {"id": self.release, "built": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"), "vintages": {"acs5": self.acs_vintage, "pep": str(P["year"]), "bps": self.bps_years[-1], "lodes": str(J["year"]), "bea": str(self.bea_year)},
+        counts = {"state": len(STATES), "metro": len(self.metros), "county": len(counties) if not self.only else int(counties["st"].isin(self.only).sum()), "town": len(towns), "zip": len(zips), "tract": len(tracts)}
+        self.put("release", {"id": self.release, "built": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"), "vintages": {"acs5": self.acs_vintage, "pep": str(P["year"]), "bps": self.bps_years[-1], "lodes": str(J["year"]), "bea": str(self.bea_year), "metro": f"OMB {DELINEATION_VINTAGE}"},
                              "counts": counts, "states": sorted(STATES[s][0] for s in self.only) if self.only else "all", "cpi": C})
         log(f"done: {self.bytes / 1e6:.1f} MB gzipped in {self.dir}")
 

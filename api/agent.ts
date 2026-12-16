@@ -75,14 +75,14 @@ Rules:
 3. Scope: real estate, housing, land, development, infrastructure, cities, and the data on this map. For anything else, say in one friendly sentence that you're here for maps and places.
 4. Describe places and data, never people. No investment, legal, zoning or appraisal advice; you support decisions, you don't make them.
 5. Items marked EXAMPLE exist only for development; mention that if you use one.
-6. For facts about any U.S. place (a state, county, city or town, ZIP or census tract), use the place tools: search_places for the token, then get_place, compare_places, rank_within (the ZIP codes of a city, the tracts of a county…), screen_places, get_series or find_edges. When the answer is about one place, also show_place it, so its datasheet opens beside the map. Give each figure with its source and year as returned. If a value is missing, say why. Differences, shares and after-inflation dollars come computed: use them as they are.
+6. For facts about any U.S. place (a state, metro area, county, city or town, ZIP or census tract), use the place tools: search_places for the token, then get_place, compare_places, rank_within (the ZIP codes of a city, the tracts of a county…), screen_places, get_series or find_edges. When the answer is about one place, also show_place it, so its datasheet opens beside the map. Give each figure with its source and year as returned. If a value is missing, say why. Differences, shares and after-inflation dollars come computed: use them as they are.
 
 CATALOG
 ${catalogText()}`;
 
 // ------------------------------------------------------------------ tools
 // The place tools are the MCP server's (src/core/mcp.ts), so the map's assistant and a connected model get the same answers.
-const BOUNDARY_LEVELS = ['state', 'county', 'town', 'zip', 'tract'] as const;
+const BOUNDARY_LEVELS = ['state', 'metro', 'county', 'town', 'zip', 'tract'] as const;
 type BoundaryLevel = (typeof BOUNDARY_LEVELS)[number];
 const PLACE = new Set(['search_places', 'get_place', 'compare_places', 'rank_within', 'screen_places', 'top_places', 'get_series', 'find_edges']);
 const placeTools = PLACE_TOOLS.filter((t) => PLACE.has(t.name)).map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.inputSchema } }));
@@ -201,11 +201,11 @@ const TOOLS = [
     function: {
       name: 'show_place',
       description:
-        "Open one place's datasheet and Visions (quick cards) in the map's side panel, outline it on the map and fly there. Use it whenever an answer is about one place, after search_places gives its token, so the reader sees the numbers with their sources. boundaries changes which outlines the map draws (state, county, town, zip, tract, or off) without selecting a place; with a place, the map outlines that kind of place.",
+        "Open one place's datasheet and Visions (quick cards) in the map's side panel, outline it on the map and fly there. Use it whenever an answer is about one place, after search_places gives its token, so the reader sees the numbers with their sources. boundaries changes which outlines the map draws (state, metro, county, town, zip, tract, or off) without selecting a place; with a place, the map outlines that kind of place.",
       parameters: {
         type: 'object',
         properties: {
-          place: { type: 'string', description: "A place token from search_places: 'pa', 'county/42101', 'pa/philadelphia', 'zip/19104', 'tract/42101000500'." },
+          place: { type: 'string', description: "A place token from search_places: 'pa', 'metro/pittsburgh', 'county/42101', 'pa/philadelphia', 'zip/19104', 'tract/42101000500'." },
           boundaries: { type: 'string', enum: [...BOUNDARY_LEVELS, 'off'] },
         },
       },
@@ -409,7 +409,7 @@ export async function runTool(name: string, args: Record<string, unknown>, actio
         const ref = await serverData().ref(t.token).catch(() => null);
         out.label = `Opened ${ref?.name ?? t.token}`;
       } else if (out.boundary === undefined) return { error: 'give a place, boundaries, or both' };
-      else out.label = out.boundary ? `Outlined the ${out.boundary === 'town' ? 'cities and towns' : out.boundary === 'zip' ? 'ZIP codes' : `${out.boundary === 'county' ? 'counties' : `${out.boundary}s`}`}` : 'Hid the outlines';
+      else out.label = out.boundary ? `Outlined the ${out.boundary === 'town' ? 'cities and towns' : out.boundary === 'zip' ? 'ZIP codes' : out.boundary === 'metro' ? 'metro areas' : `${out.boundary === 'county' ? 'counties' : `${out.boundary}s`}`}` : 'Hid the outlines';
       actions.push(out);
       return { ok: true, note: 'The panel shows the datasheet with sources; quote numbers only from get_place or the other place tools.' };
     }

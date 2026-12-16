@@ -1,12 +1,10 @@
-// Model mode's controls and overlays (main bundle, light): the Voxels | Model switch, the model's layer list,
-// Colour by with its legend, the Cut, the pinned-building card and the drawing's layer tags.
-import { type CSSProperties, useEffect, useState } from "react";
+// Model mode's controls and overlays (main bundle, light): the Voxels | Model switch, the model's layer list, the
+// look, Colour by with its legend, the Cut and the drawing's layer tags. The pinned building is ui/dossier/.
+import type { CSSProperties } from "react";
 import { type BuildingStats, type Legend, legendFor } from "../model/colors";
-import { buildingRows, buildingTitle } from "../model/format";
-import type { BuildingInfo, ModelInfo } from "../model/info";
+import type { ModelInfo } from "../model/info";
 import { type ColorBy, type Look, type Mode, useStore } from "../state";
 import { Seg } from "./Seg";
-import { BuildingCard } from "./BuildingCard";
 
 const n2 = (i: number) => String(i + 1).padStart(2, "0");
 const fmt = (n: number) => n.toLocaleString("en-US");
@@ -153,11 +151,39 @@ function setLook(look: Look) {
   history.replaceState(null, "", url);
 }
 
-/** Look, Colour by, its legend, and the Cut: the model's half of the Display card. */
-export function ModelDisplay({ info, stats }: { info: ModelInfo; stats: BuildingStats | null }) {
+/** The model's look: the clay drawing or the real look (the photo on roofs and ground, facades inferred). */
+export function LookSwitch({ info }: { info: ModelInfo }) {
   const look = useStore((s) => s.look);
   const lookBusy = useStore((s) => s.lookBusy);
   const real = (info as { real?: { photo?: string; flown?: string } | null }).real;
+  if (!real?.photo) return null;
+  return (
+    <div className="model-display">
+      <div className="row-head">
+        <span className="cap">Look</span>
+        {look === "real" && <span className="hint">{lookBusy ? "Loading the photo…" : `Photo ${real.flown ?? ""} · facades inferred`}</span>}
+      </div>
+      <Seg<Look>
+        id="look"
+        className={"look" + (lookBusy ? " busy" : "")}
+        label="Look of the model"
+        value={look}
+        options={[
+          { value: "drawing", label: "Drawing", title: "The clay model, in the drawing's violet" },
+          {
+            value: "real",
+            label: "Real",
+            title: "The City's 2025 aerial photo on roofs and streets, and facades inferred from each building's use, age and height",
+          },
+        ]}
+        onChange={setLook}
+      />
+    </div>
+  );
+}
+
+/** Colour by, its legend, and the Cut. */
+export function ColourCut({ info, stats }: { info: ModelInfo; stats: BuildingStats | null }) {
   const colorBy = useStore((s) => s.colorBy);
   const cut = useStore((s) => s.cut);
   const set = useStore((s) => s.set);
@@ -166,29 +192,6 @@ export function ModelDisplay({ info, stats }: { info: ModelInfo; stats: Building
   const cutOn = cut < 0.999;
   return (
     <div className="model-display">
-      {real?.photo && (
-        <>
-          <div className="row-head">
-            <span className="cap">Look</span>
-            {look === "real" && <span className="hint">{lookBusy ? "Loading the photo…" : `Photo ${real.flown ?? ""} · facades inferred`}</span>}
-          </div>
-          <Seg<Look>
-            id="look"
-            className={"look" + (lookBusy ? " busy" : "")}
-            label="Look of the model"
-            value={look}
-            options={[
-              { value: "drawing", label: "Drawing", title: "The clay model, in the drawing's violet" },
-              {
-                value: "real",
-                label: "Real",
-                title: "The City's 2025 aerial photo on roofs and streets, and facades inferred from each building's use, age and height",
-              },
-            ]}
-            onChange={setLook}
-          />
-        </>
-      )}
       <div className="row-head">
         <span className="cap">Colour by</span>
       </div>
@@ -233,30 +236,13 @@ export function ModelDisplay({ info, stats }: { info: ModelInfo; stats: Building
   );
 }
 
-/** The pinned building, top left of the drawing. Esc or the close button lets go. */
-export function PinCard({ buildings }: { buildings: BuildingInfo[] }) {
-  const pinned = useStore((s) => s.pinned);
-  const mode = useStore((s) => s.mode);
-  const set = useStore((s) => s.set);
-  const [shown, setShown] = useState<number | null>(pinned);
-  useEffect(() => {
-    if (pinned != null) setShown(pinned);
-  }, [pinned]);
-  const on = pinned != null && mode === "model";
-  if (shown == null) return null;
-  const b = buildings[shown];
-  // buildings.json's rows show at once; the merged sources (buildings_detail.json) fill the card when loaded
+/** Look, Colour by, its legend, and the Cut: the model's half of the Display card. */
+export function ModelDisplay({ info, stats }: { info: ModelInfo; stats: BuildingStats | null }) {
   return (
-    <BuildingCard
-      index={shown}
-      b={b}
-      count={buildings.length}
-      title={buildingTitle(b, shown)}
-      rows={buildingRows(b, shown)}
-      on={on}
-      onClose={() => set({ pinned: null })}
-      onGone={() => setShown(null)}
-    />
+    <>
+      <LookSwitch info={info} />
+      <ColourCut info={info} stats={stats} />
+    </>
   );
 }
 

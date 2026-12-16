@@ -8,12 +8,12 @@ Vision REAL is a remote MCP server at **`https://www.vision-real.co/mcp`**. Any 
 |---|---|
 | `get_playbook` | The rules for connected models and the order to use the tools |
 | `about_the_data` | Sources, the loaded release, levels, and the field catalog |
-| `search_places`, `top_places` | Names → tokens; the largest towns |
+| `search_places`, `top_places` | Names → tokens ("Pittsburgh metro" finds the metro area); the largest towns, or metro areas |
 | `get_place` | A datasheet: every value with source, vintage, margin, reliability, benchmarks, missing reasons |
 | `compare_places` | 2–6 places, rates in points and amounts in percent against a baseline |
-| `rank_within` | The places inside a place ranked by one value: a city's ZIPs or tracts, a county's towns, ZIPs or tracts, a state's counties or towns |
+| `rank_within` | The places inside a place ranked by one value: a city's ZIPs or tracts, a county's towns, ZIPs or tracts, a state's counties or towns, a metro area's counties, towns, ZIPs or tracts, the nation's states or metro areas |
 | `top_owners` | The largest institutional owners (companies only, never people) in Philadelphia, or the counts for Allegheny County, which publishes no owner names |
-| `screen_places` | Criteria → ranked places, with the criteria in words and what was left out |
+| `screen_places` | Criteria → ranked metro areas, towns, counties or ZIPs, with the criteria in words and what was left out |
 | `get_series` | One field's history, nominal and after inflation, with unusual years flagged |
 | `find_edges` | The sharpest differences between neighboring tracts that are beyond the margins of error |
 | `get_story` | The Visions cards for a place |

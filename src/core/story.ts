@@ -381,7 +381,7 @@ export async function buildStory(data: Data, token: string, kind: StoryKind = 'f
   const next = ids.map((s) => sourceDef(s)).filter(Boolean).map((s) => `${s!.name}: ${s!.next}`);
   const year = sheet.release.slice(0, 4);
   const total = cards.length + 2;
-  const title = `${name}${sheet.place.qualifier && sheet.place.level !== 'state' ? `, ${sheet.place.qualifier}` : ''}`;
+  const title = `${name}${sheet.place.qualifier && sheet.place.level !== 'state' && sheet.place.level !== 'metro' ? `, ${sheet.place.qualifier}` : ''}`;
   const cover: StoryCard = {
     id: 'cover',
     theme: 'violet',

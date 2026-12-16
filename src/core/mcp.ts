@@ -25,7 +25,7 @@ import { Data } from './values.js';
 export const SERVER = { name: 'vision-real', title: 'Vision REAL', version: '0.2.0' };
 export const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 
-export const INSTRUCTIONS = `Vision REAL holds public data for every U.S. state, county, city or town, ZIP code and census tract: population, income, housing, rent, affordability, building permits, jobs, GDP and yearly growth, from federal sources (Census ACS 5-year, Population Estimates, Building Permits Survey, LEHD LODES; BEA regional accounts). Call get_playbook once at the start. Places are addressed by token: 'us', 'region/northeast', 'pa' (a state), 'county/42101', 'pa/philadelphia' (a city or town), 'zip/19104', 'tract/42101000500'; find tokens with search_places. Every value carries its source and vintage: cite them next to the number. Missing values come with a reason: say it, and never treat missing as zero. Numbers the server computes (shares, differences, after-inflation dollars, edges) are final: report them as returned, never recompute or extrapolate. When the user describes markets by criteria instead of by name, use screen_places and quote its criteria sentence and coverage.`;
+export const INSTRUCTIONS = `Vision REAL holds public data for every U.S. state, metro area, county, city or town, ZIP code and census tract: population, income, housing, rent, affordability, building permits, jobs, GDP and yearly growth, from federal sources (Census ACS 5-year, Population Estimates, Building Permits Survey, LEHD LODES; BEA regional accounts). Call get_playbook once at the start. Places are addressed by token: 'us', 'region/northeast', 'pa' (a state), 'metro/philadelphia-camden-wilmington' (a metro area), 'county/42101', 'pa/philadelphia' (a city or town), 'zip/19104', 'tract/42101000500'; find tokens with search_places. Every value carries its source and vintage: cite them next to the number. Missing values come with a reason: say it, and never treat missing as zero. Numbers the server computes (shares, differences, after-inflation dollars, edges) are final: report them as returned, never recompute or extrapolate. When the user describes markets by criteria instead of by name, use screen_places and quote its criteria sentence and coverage.`;
 
 const PLAYBOOK = {
   version: '1.0',
@@ -63,7 +63,7 @@ interface Tool {
 }
 
 const str = (description: string, extra: Schema = {}) => ({ type: 'string', description, ...extra });
-const token = str("A place token: 'us', 'region/west', 'pa', 'county/42101', 'pa/philadelphia', 'zip/19104' or 'tract/42101000500'. Find it with search_places.");
+const token = str("A place token: 'us', 'region/west', 'pa', 'metro/pittsburgh', 'county/42101', 'pa/philadelphia', 'zip/19104' or 'tract/42101000500'. Find it with search_places.");
 const RO = { readOnlyHint: true, openWorldHint: false, idempotentHint: true, destructiveHint: false };
 
 /** A datasheet trimmed for a model: drops empty benchmark arrays but keeps every value's provenance. */
@@ -86,7 +86,7 @@ export const TOOLS: Tool[] = [
     annotations: RO,
     run: async (data) => ({
       release: await data.release(),
-      levels: { us: 'the nation', region: 'Census regions', state: 'states, DC, Puerto Rico', county: 'counties', town: 'cities, towns, boroughs, townships and CDPs', zip: 'ZIP Code Tabulation Areas', tract: 'census tracts' },
+      levels: { us: 'the nation', region: 'Census regions', state: 'states, DC, Puerto Rico', metro: 'metropolitan statistical areas (OMB, July 2023); ACS, population estimates and permits as published for the metro, jobs, GDP and personal income summed from its counties', county: 'counties', town: 'cities, towns, boroughs, townships and CDPs', zip: 'ZIP Code Tabulation Areas', tract: 'census tracts' },
       honesty: ['Missing values carry a reason, never a zero.', 'Every value names its source and vintage; sources lag differently.', 'ACS values carry 90% margins of error and a reliability reading.'],
       sources: catalog.sources,
       fields: liveFields(),
@@ -96,7 +96,7 @@ export const TOOLS: Tool[] = [
   {
     name: 'search_places',
     title: 'Find places by name',
-    description: 'Find states, counties, cities and towns, ZIP codes or tracts by name ("Philadelphia, PA", "Montgomery County", "19104", a tract GEOID). Returns tokens for the other tools, with the population.',
+    description: 'Find states, metro areas, counties, cities and towns, ZIP codes or tracts by name ("Philadelphia, PA", "Pittsburgh metro", "Montgomery County", "19104", a tract GEOID). Returns tokens for the other tools, with the population.',
     inputSchema: { type: 'object', properties: { query: str('What to look for.'), limit: { type: 'number', description: 'At most this many (1–25, default 10).' } }, required: ['query'], additionalProperties: false },
     annotations: RO,
     run: async (data, a) => ({ results: await searchPlaces(data, String(a.query ?? ''), Number(a.limit ?? 10)) }),
@@ -129,11 +129,11 @@ export const TOOLS: Tool[] = [
   {
     name: 'screen_places',
     title: 'Find markets by criteria',
-    description: 'Criteria in, ranked places out: filter cities and towns, counties or ZIP codes on numeric ranges, optionally in one state, ranked by any screenable field. The answer restates the criteria in a sentence, counts the places left out for a missing figure or a share resting on too few cases, and gives each result\'s values with provenance. An invalid field returns the valid list.',
+    description: 'Criteria in, ranked places out: filter metro areas, cities and towns, counties or ZIP codes on numeric ranges, optionally in one state (for metro areas: those reaching into it), ranked by any screenable field. The answer restates the criteria in a sentence, counts the places left out for a missing figure or a share resting on too few cases, and gives each result\'s values with provenance. An invalid field returns the valid list.',
     inputSchema: {
       type: 'object',
       properties: {
-        level: { type: 'string', enum: ['town', 'county', 'zip'], description: 'What to screen (default town).' },
+        level: { type: 'string', enum: ['metro', 'town', 'county', 'zip'], description: 'What to screen (default town).' },
         state: str('Optional two-letter state, e.g. "PA".'),
         filters: {
           type: 'array',
@@ -160,21 +160,25 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'top_places',
-    title: 'Largest cities and towns',
-    description: 'The most populous cities and towns, nationally or in one state.',
-    inputSchema: { type: 'object', properties: { state: str('Optional two-letter state.'), limit: { type: 'number', description: '1–100 (default 25).' } }, additionalProperties: false },
+    title: 'Largest cities and towns, or metro areas',
+    description: 'The most populous cities and towns, nationally or in one state; or, with level "metro", the most populous metro areas.',
+    inputSchema: {
+      type: 'object',
+      properties: { state: str('Optional two-letter state (cities and towns only).'), level: str('town (default) or metro.', { enum: ['town', 'metro'] }), limit: { type: 'number', description: '1–100 (default 25).' } },
+      additionalProperties: false,
+    },
     annotations: RO,
-    run: async (data, a) => ({ results: await topPlaces(data, a.state as string | undefined, Number(a.limit ?? 25)) }),
+    run: async (data, a) => ({ results: await topPlaces(data, a.state as string | undefined, Number(a.limit ?? 25), a.level === 'metro' ? 'metro' : 'town') }),
   },
   {
     name: 'rank_within',
     title: 'Places inside a place, ranked',
-    description: 'Rank the places inside one place by a value: a state\'s counties or cities and towns, a county\'s cities, ZIP codes or tracts, a city\'s ZIP codes or tracts, a ZIP code\'s tracts. Every row keeps its margin and reliability; places with no figure are listed last with the count, and parks, airports, water and tracts under 500 people are left out of tract rankings. The answer says how membership was decided (e.g. ZIP codes with at least half their land in the city) and gives the parent\'s own figure for comparison. Quote that basis and the source and year.',
+    description: 'Rank the places inside one place by a value: the nation\'s states or metro areas, a metro area\'s counties, cities and towns, ZIP codes or tracts, a state\'s counties or cities and towns, a county\'s cities, ZIP codes or tracts, a city\'s ZIP codes or tracts, a ZIP code\'s tracts. Every row keeps its margin and reliability; places with no figure are listed last with the count, and parks, airports, water and tracts under 500 people are left out of tract rankings. The answer says how membership was decided (e.g. ZIP codes with at least half their land in the city) and gives the parent\'s own figure for comparison. Quote that basis and the source and year.',
     inputSchema: {
       type: 'object',
       properties: {
         place: token,
-        level: str('What to rank inside it: state, county, town, zip or tract (default: the first that applies).', { enum: ['state', 'county', 'town', 'zip', 'tract'] }),
+        level: str('What to rank inside it: state, metro, county, town, zip or tract (default: the first that applies).', { enum: ['state', 'metro', 'county', 'town', 'zip', 'tract'] }),
         field: str('Field id to rank by (default population), e.g. "median_gross_rent", "median_household_income", "pct_renter".'),
         order: str('desc (default, highest first) or asc.', { enum: ['desc', 'asc'] }),
         limit: { type: 'number', description: 'Rows to return, 1–200 (default 25); counts cover all of them.' },

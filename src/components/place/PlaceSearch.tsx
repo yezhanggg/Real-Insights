@@ -3,14 +3,14 @@
 // arrows and Enter to pick, Escape to close, "/" anywhere on the page to jump into the box. With the box empty, it
 // offers the places you opened last (kept in this browser only).
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { Building2, Clock, Flag, Globe2, Grid3x3, Hash, Landmark, Loader2, MapPin, Search, X } from 'lucide-react';
+import { Building2, Clock, Flag, Globe2, Grid3x3, Hash, Landmark, Loader2, MapPin, Network, Search, X } from 'lucide-react';
 import { api, isNoRelease } from '../../lib/api';
 import { navigate, placeHref } from '../../lib/router';
 import { LEVEL_LABEL } from '../../core/tokens';
 import type { SearchHit } from '../../core/search';
 import { cx } from '../../lib/format';
 
-const LEVEL_ICON: Record<string, typeof MapPin> = { us: Globe2, region: Globe2, state: Flag, county: Landmark, town: Building2, zip: Hash, tract: Grid3x3 };
+const LEVEL_ICON: Record<string, typeof MapPin> = { us: Globe2, region: Globe2, state: Flag, metro: Network, county: Landmark, town: Building2, zip: Hash, tract: Grid3x3 };
 const RECENT_KEY = 'vr.recentPlaces';
 const RECENT_MAX = 5;
 

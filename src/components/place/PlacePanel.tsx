@@ -1,4 +1,4 @@
-// The place panel on the map: whatever was clicked (a state, county, city, ZIP or tract), at a glance.
+// The place panel on the map: whatever was clicked (a state, metro area, county, city, ZIP or tract), at a glance.
 //   Datasheet  the big numbers, the places inside it ranked by one value, then every value by topic
 //   Visions    the place as a few quick cards you tap through, like a phone story (the full-screen player is
 //              /p/<token>/story)
@@ -50,7 +50,7 @@ const TAB: Record<string, string> = {
   growth: 'Growth',
   ownership: 'Ownership',
 };
-const LEVEL_TAB: Partial<Record<Level, string>> = { state: 'States', county: 'Counties', town: 'Cities', zip: 'ZIP codes', tract: 'Tracts' };
+const LEVEL_TAB: Partial<Record<Level, string>> = { state: 'States', metro: 'Metros', county: 'Counties', town: 'Cities', zip: 'ZIP codes', tract: 'Tracts' };
 
 function srcShort(v: Pick<Benchmarked, 'source' | 'sourceName' | 'vintage'>): string {
   const name =
@@ -233,7 +233,7 @@ export function Within({ sheet, onPick = (t) => selectPlace(t) }: { sheet: Datas
   const [field, setField] = useState<string | undefined>();
   const [order, setOrder] = useState<'desc' | 'asc'>('desc');
   const [all, setAll] = useState(false);
-  const can = parent && (isTract || ['us', 'region', 'state', 'county', 'town', 'zip'].includes(sheet.place.level));
+  const can = parent && (isTract || ['us', 'region', 'state', 'metro', 'county', 'town', 'zip'].includes(sheet.place.level));
   const r = useData<WithinResult>(can ? `${parent}|${level ?? ''}|${field ?? ''}|${order}` : null, () => api.within(parent!, level, field, order));
   const d = r.data;
   if (!can) return null;
@@ -557,9 +557,10 @@ export default function PlacePanel({ token }: { token: string }) {
     return () => ctl.abort();
   }, [noRelease, token, flyTo]);
 
+  const metro = sheet?.place.level === 'metro' ? (sheet.place.name.split(/,\s*(?=[A-Z]{2}(?:-[A-Z]{2})*$)/) as [string, string?]) : null;
   const kind = useMemo(() => {
     const k = sheet?.place.kind;
-    return k && !['city', 'county', 'state', 'tract', 'zcta', 'nation', 'region'].includes(k) ? k : null;
+    return k && !['city', 'county', 'state', 'metro', 'tract', 'zcta', 'nation', 'region'].includes(k) ? k : null;
   }, [sheet]);
 
   const copy = async () => {
@@ -582,7 +583,9 @@ export default function PlacePanel({ token }: { token: string }) {
               {sheet ? LEVEL_LABEL[sheet.place.level] : (parse(token) && LEVEL_LABEL[parse(token)!.level]) || 'Place'}
               {kind && <span className="font-semibold text-slate-400"> · {kind}</span>}
             </p>
-            <h2 className="mt-1 font-display text-[28px] font-bold leading-[1.05] tracking-tight text-slate-950">{sheet?.place.name ?? tokenName(token)}</h2>
+            <h2 className="mt-1 font-display text-[28px] font-bold leading-[1.05] tracking-tight text-slate-950">{metro ? metro[0] : (sheet?.place.name ?? tokenName(token))}</h2>
+            {/* A metro's title ends with its states ("…, PA-NJ-DE-MD"): they read better on their own line. */}
+            {metro?.[1] && <p className="mt-1 text-small text-slate-500">{metro[1].split('-').map((a) => stateName(a.toLowerCase()) ?? a).join(' · ')}</p>}
             {sheet && sheet.parents.filter((p) => p.level !== 'us' && p.level !== 'region').length > 0 && (
               <p className="mt-1 flex flex-wrap gap-x-1 text-small text-slate-500">
                 {sheet.place.area && !sheet.parents.some((p) => p.name === sheet.place.area) && <span>{sheet.place.area} ·</span>}

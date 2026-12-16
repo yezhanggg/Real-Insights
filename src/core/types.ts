@@ -1,7 +1,7 @@
 // The shapes every part of Vision REAL agrees on: the website, "Ask the map" (api/agent.ts) and the MCP server
 // (api/mcp.ts) all call the functions in src/core/ and get these back. Nothing here imports node or the browser.
 
-export type Level = 'us' | 'region' | 'state' | 'county' | 'town' | 'zip' | 'tract';
+export type Level = 'us' | 'region' | 'state' | 'metro' | 'county' | 'town' | 'zip' | 'tract';
 export type Unit = 'count' | 'usd' | 'usd_big' | 'usd_month' | 'pct' | 'years' | 'year' | 'per_sqmi' | 'ratio';
 export type MissingReason = 'not_published_at_level' | 'no_figure' | 'suppressed' | 'not_loaded' | 'small_base';
 export type Reliability = 'ok' | 'caution' | 'low';
@@ -108,9 +108,11 @@ export interface ScreenIndex {
   /** [token, name, state abbreviation, ...values in `fields` order] */
   rows: (string | number | null)[][];
 }
-/** within/<state FIPS>.json: which towns, ZIPs and tracts lie inside a county, town or ZIP of the state. */
+/** within/<state FIPS>.json: which towns, ZIPs and tracts lie inside a county, town or ZIP of the state.
+ * within/metro/<slug>.json: a metro area's counties, towns, ZIPs and tracts (through its member counties). */
 export interface WithinFile {
-  state: string;
+  state?: string;
+  metro?: string;
   release: string;
   within: Record<string, Partial<Record<Level, string[]>>>;
 }
@@ -135,8 +137,8 @@ export interface OwnersFile {
 /** tiles/index.json, written by pipeline/build_tiles.py: which shape files exist, and each state's bounding box. */
 export interface TilesIndex {
   states: Record<string, { bbox?: [number, number, number, number]; town?: boolean; zip?: boolean; tract?: boolean }>;
-  /** National files: state.pmtiles, county.pmtiles. */
-  levels?: { state?: boolean; county?: boolean };
+  /** National files: state.pmtiles, metro.pmtiles, county.pmtiles. */
+  levels?: { state?: boolean; metro?: boolean; county?: boolean };
 }
 export interface Release {
   id: string;
@@ -204,7 +206,7 @@ export interface Datasheet {
 }
 
 export interface ScreenCriteria {
-  level?: 'town' | 'county' | 'zip';
+  level?: 'metro' | 'town' | 'county' | 'zip';
   state?: string;
   filters: { field: string; min?: number; max?: number }[];
   rank?: { field: string; order?: 'desc' | 'asc' };

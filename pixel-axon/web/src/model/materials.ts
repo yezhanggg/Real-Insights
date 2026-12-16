@@ -9,6 +9,10 @@
 //    stay inside their own layer and the layers below them can be seen.
 //  - a picking twin of the buildings that writes each building's index as a colour (GPU picking: it sees the
 //    rise, the squash and the Cut exactly as drawn).
+//  - a per-building state (featureState.ts): a building taken down sinks into its footprint and is gone (from the
+//    drawing, the shadows and the picking); a ghosted one is drawn see-through. The state rides in uFeatA's alpha
+//    (packStateTexel), not a texture of its own: the real look's building program already binds 16 textures, the
+//    most many GPUs (Apple's among them) allow, and a 17th sampler is silently left unbound.
 import * as THREE from "three";
 
 export const FEATURE_TEX_W = 1024; // building lookup texture width; height = ceil(n / width)
@@ -16,9 +20,12 @@ export const FEATURE_TEX_W = 1024; // building lookup texture width; height = ce
 export type AxonUniforms = { uSquash: { value: number }; uExplode: { value: number } };
 export type FeatureUniforms = AxonUniforms & {
   uGrow: { value: number };
-  uFeatA: { value: THREE.DataTexture };
-  uFeatB: { value: THREE.DataTexture };
+  uFeatA: { value: THREE.DataTexture }; // rgb: the colour on screen before a Colour by blend; a: the state, packed
+  uFeatB: { value: THREE.DataTexture }; // rgb: the Colour by colour; a: the building's rise delay
   uFeatMix: { value: number };
+  /** CPU side only (never a sampler, see the top): RGBA8, one texel per building, r = gone, g = ghost. featureState.ts
+   *  writes it and packs each texel into uFeatA's alpha. */
+  uFeatState: { value: THREE.DataTexture };
   uHover: { value: number };
   uPin: { value: number };
   uHi: { value: THREE.Color };
@@ -62,6 +69,13 @@ type Variant = "draw" | "real" | "depth" | "pick";
 
 export function patchFeature(sh: THREE.WebGLProgramParametersWithUniforms, u: FeatureUniforms, v: Variant) {
   Object.assign(sh.uniforms, u);
+  // the see-through code is compiled in only while some building is ghosted: a shader that can discard is slower on
+  // Apple GPUs (see realBuildingMaterial), so the everyday programs stay without it
+  const ghost = (v === "draw" || v === "real") && ghosting(u);
+  if (ghost)
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", `#include <common>\nvarying float vGhost;\n${BAYER}`)
+      .replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>\n${GHOST_OUT}`);
   sh.vertexShader = squashed(
     sh.vertexShader
       .replace(
@@ -75,7 +89,8 @@ uniform float uFeatMix;
 uniform float uGrow;
 uniform float uHover;
 uniform float uPin;
-${v === "draw" || v === "real" ? "varying vec3 vFeat;\nvarying float vHi;" : v === "pick" ? "varying float vFid;" : ""}`,
+${v === "draw" || v === "real" ? "varying vec3 vFeat;\nvarying float vHi;" : v === "pick" ? "varying float vFid;" : ""}
+${ghost ? "varying float vGhost;" : ""}`,
       )
       .replace(
         "#include <begin_vertex>",
@@ -83,12 +98,20 @@ ${v === "draw" || v === "real" ? "varying vec3 vFeat;\nvarying float vHi;" : v =
 {
   int fid = int(featureId + 0.5);
   ivec2 ft = ivec2(fid % ${FEATURE_TEX_W}, fid / ${FEATURE_TEX_W});
+  vec4 fa = texelFetch(uFeatA, ft, 0);
   vec4 fb = texelFetch(uFeatB, ft, 0);
   float fd = fb.a * 0.7; // the building's moment in the rise, 0..0.7
   transformed.y *= max(smoothstep(fd, fd + 0.3, uGrow), 0.002);
+  // the state (packStateTexel): ghost byte * 256 + gone byte, exact in a float
+  float fsGhost = floor((fa.a + 0.5) / 256.0);
+  float fsGone = (fa.a - fsGhost * 256.0) / 255.0;
+  // taken down (edit/): it sinks into its footprint, then collapses to a point (no pixels, no shadow, no pick)
+  transformed.y *= 1.0 - fsGone;
+  if (fsGone > 0.999) transformed = vec3(0.0);
+${ghost ? "  vGhost = fsGhost / 255.0;" : ""}
 ${
   v === "draw" || v === "real"
-    ? `  vFeat = mix(texelFetch(uFeatA, ft, 0).rgb, fb.rgb, uFeatMix);
+    ? `  vFeat = mix(fa.rgb, fb.rgb, uFeatMix);
   vHi = abs(featureId - uPin) < 0.5 ? 2.0 : (abs(featureId - uHover) < 0.5 ? 1.0 : 0.0);`
     : v === "pick"
       ? "  vFid = featureId + 1.0;"
@@ -120,6 +143,23 @@ varying float vHi;`,
 diffuseColor.rgb = mix(vFeat, uHi, vHi > 1.5 ? 0.62 : (vHi > 0.5 ? 0.3 : 0.0));`,
     )
     ;
+}
+
+// a ghosted building: screen-door transparency (a 4 x 4 ordered dither), so it needs no sorting and keeps its depth
+const BAYER = /* glsl */ `
+float axonBayer2(vec2 p) { return mod(2.0 * p.x + 3.0 * p.y, 4.0); }
+float axonBayer4(vec2 p) { return (4.0 * axonBayer2(mod(p, 2.0)) + axonBayer2(mod(floor(p / 2.0), 2.0)) + 0.5) / 16.0; }
+`;
+const GHOST_OUT = /* glsl */ `if (vGhost > 0.0 && axonBayer4(floor(gl_FragCoord.xy)) < vGhost * 0.75) discard;`;
+
+/** Whether any building is ghosted (featureState.ts keeps the flag on the state texture). */
+export const ghosting = (u: FeatureUniforms) => u.uFeatState.value.userData.ghost === true;
+/** The program cache key's suffix for the see-through variant. */
+export const ghostKey = (u: FeatureUniforms) => (ghosting(u) ? "-ghost" : "");
+/** Materials whose program changes when ghosting starts or stops (featureState.ts recompiles them). */
+export function ghostable(u: FeatureUniforms, mat: THREE.Material) {
+  const d = u.uFeatState.value.userData as { mats?: Set<THREE.Material> };
+  (d.mats ??= new Set()).add(mat);
 }
 
 export function patchInstance(sh: THREE.WebGLProgramParametersWithUniforms, u: InstanceUniforms, ids: boolean) {
@@ -154,7 +194,8 @@ export function featureMaterials(u: FeatureUniforms, clip: THREE.Plane[]) {
   mat.clippingPlanes = clip;
   mat.clipShadows = true;
   mat.onBeforeCompile = (sh) => patchFeature(sh, u, "draw");
-  mat.customProgramCacheKey = () => "axon-feature";
+  mat.customProgramCacheKey = () => "axon-feature" + ghostKey(u);
+  ghostable(u, mat);
   const depth = new THREE.MeshDepthMaterial();
   depth.onBeforeCompile = (sh) => patchFeature(sh, u, "depth");
   depth.customProgramCacheKey = () => "axon-feature-depth";
@@ -219,6 +260,27 @@ export function instanceMaterials(src: THREE.Material, u: InstanceUniforms, clip
   depth.onBeforeCompile = (sh) => patchInstance(sh, u, ids);
   depth.customProgramCacheKey = () => (ids ? "axon-standing-depth" : "axon-instance-depth");
   return { mat, depth };
+}
+
+/** The per-building state (RGBA8, one texel per building): r = gone, g = ghost, b and a spare. All zero: as built.
+ *  Written by featureState.ts; the shaders read it from uFeatA's alpha (packStateTexel), so this one is never
+ *  uploaded. */
+export function featureStateTexture(n: number): THREE.DataTexture {
+  const h = Math.max(1, Math.ceil(n / FEATURE_TEX_W));
+  const tex = new THREE.DataTexture(new Uint8Array(FEATURE_TEX_W * h * 4), FEATURE_TEX_W, h, THREE.RGBAFormat, THREE.UnsignedByteType);
+  tex.minFilter = tex.magFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  return tex;
+}
+
+/** Copy building `i`'s state (or every building's, when `i` is left out) into uFeatA's alpha: ghost byte * 256 + gone
+ *  byte, an integer a float holds exactly. */
+export function packStateTexel(u: FeatureUniforms, i?: number) {
+  const st = u.uFeatState.value.image.data as Uint8Array;
+  const a = u.uFeatA.value.image.data as Float32Array;
+  const n = Math.min(st.length, a.length) >> 2;
+  for (let k = i ?? 0, end = i === undefined ? n : Math.min(n, i + 1); k < end; k++) a[k * 4 + 3] = st[k * 4 + 1] * 256 + st[k * 4];
+  u.uFeatA.value.needsUpdate = true;
 }
 
 /** A float RGBA lookup texture, one texel per building: linear colour + its rise delay in alpha. */

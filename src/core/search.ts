@@ -19,6 +19,8 @@ const STATE_WORDS = new Map<string, string>([
 
 /** Spelling variants that mean the same word in a place name: "Saint Louis" = "St. Louis", "Mount" = "Mt", "Fort" = "Ft". */
 const WORD_FORMS: Record<string, string> = { saint: 'st', sainte: 'ste', mount: 'mt', fort: 'ft', port: 'pt', point: 'pt' };
+/** Words that ask for a metro area: "Pittsburgh metro", "Denver MSA", "Atlanta metropolitan area". */
+const METRO_WORDS = /\s+(metro(politan)?( statistical)?( area)?|msa)$/;
 /** Words that only say what kind of place it is; "Mt. Lebanon" should match "Mount Lebanon Township" exactly. */
 const KIND_WORDS = new Set(['city', 'town', 'township', 'borough', 'village', 'cdp', 'charter', 'municipality', 'plantation', 'county', 'parish']);
 /** Names people type for a few big places. Each maps to the words the index uses. */
@@ -103,11 +105,15 @@ export async function searchPlaces(data: Data, query: string, limit = 10): Promi
     }
   }
   if (!idx) return [];
-  const nick = NICKNAMES[norm(q)];
-  const asked = nick ?? q;
+  // "Pittsburgh metro": search for Pittsburgh, metro areas first.
+  const metro = METRO_WORDS.test(norm(q));
+  const plain = metro ? norm(q).replace(METRO_WORDS, '') : q;
+  const nick = NICKNAMES[norm(plain)];
+  const asked = metro ? norm(plain) : nick ?? q;
   let hits = rank(idx.rows, splitState(asked), false);
   // A nickname names a city: put the city first.
-  if (nick) hits = hits.map(([s, r]) => [s + (r[2] === 'town' ? 50 : 0), r] as [number, SearchRow]).sort((a, b) => b[0] - a[0]);
+  if (nick && !metro) hits = hits.map(([s, r]) => [s + (r[2] === 'town' ? 50 : 0), r] as [number, SearchRow]).sort((a, b) => b[0] - a[0]);
+  if (metro) hits = hits.map(([s, r]) => [s + (r[2] === 'metro' ? 50 : 0), r] as [number, SearchRow]).sort((a, b) => b[0] - a[0]);
   // "Washington PA" with no match as a state pair: try the words as one name ("Lake Ozark MO" vs "Moab").
   if (!hits.length && splitState(asked).state) hits = rank(idx.rows, { name: norm(asked), state: null }, false);
   // Nothing at all: forgive a typo or two ("Pittsbrugh").
@@ -127,7 +133,9 @@ function rank(rows: SearchRow[], { name, state }: { name: string; state: string 
   const scored: [number, SearchRow][] = [];
   for (const r of rows) {
     const [token, n, level, qual] = r;
-    if (state && !(token === state || token.startsWith(`${state}/`) || norm(qual).includes(norm(stateName(state)!)))) continue;
+    // A metro's states end its name: "Philadelphia-Camden-Wilmington, PA-NJ-DE-MD".
+    const metroIn = level === 'metro' && !!state && (n.split(',').pop() ?? '').trim().toLowerCase().split('-').includes(state);
+    if (state && !(token === state || token.startsWith(`${state}/`) || norm(qual).includes(norm(stateName(state)!)) || metroIn)) continue;
     const nn = key(n);
     const nb = bare(nn);
     let s = 0;
@@ -144,6 +152,7 @@ function rank(rows: SearchRow[], { name, state }: { name: string; state: string 
     else if (want.length >= 3 && nn.includes(want)) s = 40;
     if (!s) continue;
     if (level === 'state') s += 6;
+    else if (level === 'metro') s += 2;
     else if (level === 'county') s += 3;
     else if (level === 'town') s += 4;
     scored.push([s + 1.5 * Math.log10(1 + (r[4] ?? 0)), r]);
@@ -152,13 +161,13 @@ function rank(rows: SearchRow[], { name, state }: { name: string; state: string 
   return scored;
 }
 
-/** The largest towns, nationally or in one state. */
-export async function topPlaces(data: Data, state?: string, limit = 25): Promise<SearchHit[]> {
+/** The largest towns, nationally or in one state; or, with level 'metro', the largest metro areas. */
+export async function topPlaces(data: Data, state?: string, limit = 25, level: 'town' | 'metro' = 'town'): Promise<SearchHit[]> {
   const idx = await data.search();
   if (!idx) return [];
   const st = state ? state.toLowerCase() : null;
   return idx.rows
-    .filter((r) => r[2] === 'town' && (!st || r[0].startsWith(`${st}/`)))
+    .filter((r) => (level === 'metro' ? r[2] === 'metro' : r[2] === 'town' && (!st || r[0].startsWith(`${st}/`))))
     .sort((a, b) => (b[4] ?? 0) - (a[4] ?? 0))
     .slice(0, Math.max(1, Math.min(100, limit)))
     .map((r) => ({ token: r[0], name: r[1], level: r[2], ...(r[3] ? { qualifier: r[3] } : {}), population: r[4] }));

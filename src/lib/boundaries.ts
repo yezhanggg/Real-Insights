@@ -1,7 +1,7 @@
-// The boundary layers: outlines of states, counties, cities and towns, ZIP codes or census tracts, one kind at a
-// time, with no fill. Hover shows a shape's name; a click selects it and opens its datasheet in the right panel.
-// The shapes are PMTiles beside the data release (pipeline/build_tiles.py): states and counties are one national file
-// each, the rest one file a state, and only the states in view load. Each shape's id is its place token, so the
+// The boundary layers: outlines of states, metro areas, counties, cities and towns, ZIP codes or census tracts, one
+// kind at a time, with no fill. Hover shows a shape's name; a click selects it and opens its datasheet in the right
+// panel. The shapes are PMTiles beside the data release (pipeline/build_tiles.py): states, metro areas and counties
+// are one national file each, the rest one file a state, and only the states in view load. Each shape's id is its place token, so the
 // hovered and selected shapes are marked with feature state.
 import maplibregl, { type Map as MLMap, type MapMouseEvent } from 'maplibre-gl';
 import { Protocol } from 'pmtiles';
@@ -12,6 +12,7 @@ import { useApp, type BoundaryLevel } from './store';
 
 export const BOUNDARIES: { id: BoundaryLevel; label: string; one: string; minzoom: number }[] = [
   { id: 'state', label: 'State', one: 'states', minzoom: 0 },
+  { id: 'metro', label: 'Metro', one: 'metro areas', minzoom: 2 },
   { id: 'county', label: 'County', one: 'counties', minzoom: 3 },
   { id: 'town', label: 'City', one: 'cities and towns', minzoom: 6 },
   { id: 'zip', label: 'ZIP', one: 'ZIP codes', minzoom: 7 },
@@ -20,8 +21,8 @@ export const BOUNDARIES: { id: BoundaryLevel; label: string; one: string; minzoo
 const MIN = Object.fromEntries(BOUNDARIES.map((b) => [b.id, b.minzoom])) as Record<BoundaryLevel, number>;
 /** The kind of place whose outlines suit a zoom: a few to a few dozen shapes on screen. */
 export const levelForZoom = (z: number): BoundaryLevel => (z >= 11.5 ? 'tract' : z >= 9.5 ? 'town' : z >= 5.5 ? 'county' : 'state');
-const NATIONAL = new Set<BoundaryLevel>(['state', 'county']);
-const WIDTH: Record<BoundaryLevel, number> = { state: 1.8, county: 1.4, town: 1.3, zip: 1.2, tract: 1 };
+const NATIONAL = new Set<BoundaryLevel>(['state', 'metro', 'county']);
+const WIDTH: Record<BoundaryLevel, number> = { state: 1.8, metro: 1.6, county: 1.4, town: 1.3, zip: 1.2, tract: 1 };
 const MAX_STATES = 8;
 
 interface TilesInfo {
@@ -29,7 +30,7 @@ interface TilesInfo {
   release?: string | null;
   base: string | null;
   states: Record<string, { bbox?: [number, number, number, number]; town?: boolean; zip?: boolean; tract?: boolean }>;
-  levels: { state?: boolean; county?: boolean };
+  levels: { state?: boolean; metro?: boolean; county?: boolean };
 }
 let tilesInfo: Promise<TilesInfo> | null = null;
 export const loadTiles = () => (tilesInfo ??= getData<TilesInfo>('tiles').catch((e) => ((tilesInfo = null), Promise.reject(e))));
@@ -51,7 +52,7 @@ let tip: maplibregl.Popup | null = null;
 /** The kind of shape a token is drawn as, when it is one of the boundary layers. */
 export function boundaryOf(token: string): BoundaryLevel | null {
   const l = parse(token)?.level;
-  return l === 'state' || l === 'county' || l === 'town' || l === 'zip' || l === 'tract' ? l : null;
+  return l === 'state' || l === 'metro' || l === 'county' || l === 'town' || l === 'zip' || l === 'tract' ? l : null;
 }
 
 function bboxOf(b: [number, number, number, number]): [number, number, number, number] {
@@ -145,7 +146,7 @@ export async function syncBoundaries(map: MLMap) {
   if (!info.release) return useApp.setState({ boundaryInfo: { status: 'soon', message: 'Boundary shapes go up with the place data, which is on its way. Search, datasets and Ask the map work now.' } });
   if (!info.base) return useApp.setState({ boundaryInfo: { status: 'no_tiles', message: 'Boundary shapes for this data release are on their way. Search a place to open its datasheet in the meantime.' } });
   const one = BOUNDARIES.find((b) => b.id === level)!;
-  if (NATIONAL.has(level) && !info.levels[level as 'state' | 'county']) return useApp.setState({ boundaryInfo: { status: 'no_tiles', message: `The ${one.one} aren’t drawn for this data release yet. Pick another kind of place.` } });
+  if (NATIONAL.has(level) && !info.levels[level as 'state' | 'metro' | 'county']) return useApp.setState({ boundaryInfo: { status: 'no_tiles', message: `The ${one.one} aren’t drawn for this data release yet. Pick another kind of place.` } });
   if (map.getZoom() < MIN[level]) return useApp.setState({ boundaryInfo: { status: 'zoom', message: `Zoom in to see ${one.one}.` } });
   if (NATIONAL.has(level)) ensureSource(map, info, level, '');
   else {

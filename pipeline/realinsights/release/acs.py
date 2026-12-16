@@ -60,6 +60,8 @@ def _geo(level: str, st: str | None) -> dict[str, str]:
         return {"for": "state:*"}
     if level == "county":
         return {"for": "county:*"}
+    if level == "metro":
+        return {"for": "metropolitan statistical area/micropolitan statistical area:*"}
     if level == "place":
         return {"for": "place:*", "in": "state:*"}
     if level == "zcta":
@@ -76,6 +78,7 @@ GEO_COLS = {
     "region": ["region"],
     "state": ["state"],
     "county": ["state", "county"],
+    "metro": ["metropolitan statistical area/micropolitan statistical area"],
     "place": ["state", "place"],
     "zcta": ["zip code tabulation area"],
     "county subdivision": ["state", "county", "county subdivision"],

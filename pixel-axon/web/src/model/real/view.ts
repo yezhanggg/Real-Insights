@@ -89,6 +89,8 @@ const hit = new THREE.Vector3();
 /** What the view sees: where rays through a grid of screen points first meet the city (world points). Null when the
  *  view looks along the ground. off: the model's offset in the world (its box centre). */
 export function visibleSurface(camera: THREE.Camera, grid: HeightGrid, off: THREE.Vector3, out: THREE.Vector3[], k = 7): THREE.Vector3[] | null {
+  // the points are reused from call to call (kept past out.length), so a moving view allocates nothing
+  const pool = ((out as THREE.Vector3[] & { pool?: THREE.Vector3[] }).pool ??= []);
   out.length = 0;
   for (let i = 0; i < k; i++)
     for (let j = 0; j < k; j++) {
@@ -98,7 +100,11 @@ export function visibleSurface(camera: THREE.Camera, grid: HeightGrid, off: THRE
       dir.set(x, y, 1).unproject(camera).sub(o).normalize();
       if (Math.abs(dir.y) < 1e-3) return null;
       o.sub(off);
-      if (grid.march(o, dir, hit)) out.push(hit.clone().add(off));
+      if (grid.march(o, dir, hit)) {
+        const n = out.length;
+        const p = (pool[n] ??= new THREE.Vector3());
+        out.push(p.copy(hit).add(off));
+      }
     }
   return out;
 }

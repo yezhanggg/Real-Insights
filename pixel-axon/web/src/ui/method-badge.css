@@ -1,0 +1,4 @@
+/* MethodBadge: a modelled value's method and whether its author has approved it. */
+.method-badge { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 8px; border-radius: 999px; background: var(--violet-soft); color: var(--muted); font-size: 11px; font-weight: 500; line-height: 20px; white-space: nowrap; vertical-align: middle; }
+.method-badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #d97706; }
+.method-badge.approved::before { background: var(--violet); }

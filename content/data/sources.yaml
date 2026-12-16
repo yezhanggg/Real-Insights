@@ -44,7 +44,7 @@
   license: Public domain (U.S. government work)
   cadence: Yearly
   next: County GDP each December; county personal income each November.
-  note: GDP by county (CAGDP1) and personal income (CAINC1). BEA combines some Virginia independent cities with nearby counties, and Connecticut's planning regions start in 2024.
+  note: GDP by county (CAGDP1) and personal income (CAINC1). BEA combines some Virginia independent cities with nearby counties, and Connecticut's planning regions start in 2024. A metro area's GDP and personal income are the sums of its counties', as BEA builds its own metro figures; real GDP is not summed.
 
 - id: cpi
   name: BLS Consumer Price Index (CPI-U)
@@ -90,3 +90,158 @@
   cadence: Assessments monthly; sales daily
   next: Updated continuously; each data release takes the latest records.
   note: The county's assessment roll (owner class, tax status, use and the mailing address for change notices) and every recorded deed with the assessor's sale validity code, with WPRDC's parcel centroids (March 2025) to place each parcel, and the county's archived monthly rolls of 2019–2020 on WPRDC to type the buyers of older sales. Owner names are left out of the county's open data (County Ordinance 3478-07), so owner types are the county's own (a person or a corporation) and owners are grouped by mailing address.
+
+# ---- need, risk and access (pipeline/realinsights/release/hud.py, risk.py, access.py)
+- id: chas
+  name: HUD CHAS (Comprehensive Housing Affordability Strategy)
+  publisher: U.S. Department of Housing and Urban Development (special tabulation of the ACS by the Census Bureau)
+  url: https://www.huduser.gov/portal/datasets/cp.html
+  license: Public domain (U.S. government work)
+  cadence: Yearly, about two years after the ACS 5-year release it tabulates
+  next: The 2019–2023 tabulation follows 2018–2022.
+  note: Renter households by income band (share of HUD's area median family income) and housing cost burden, Table 8, at the levels HUD publishes (tract, county, place, county subdivision, state, nation). Not loaded yet. HUD User answers scripted downloads with an AWS WAF challenge (HTTP 202), so the 2018–2022 files are downloaded by hand into pipeline/raw/release/extra/hud_user/ and the pipeline reads them from there.
+
+- id: hud_hcv
+  name: HUD Housing Choice Vouchers by Tract
+  publisher: U.S. Department of Housing and Urban Development (eGIS open data)
+  url: https://hudgis-hud.opendata.arcgis.com/datasets/HUD::housing-choice-vouchers-by-tract
+  license: Public domain (U.S. government work)
+  cadence: Quarterly
+  next: HUD refreshes the layer every quarter.
+  note: Voucher households (tenant- and project-based) by the 2020 census tract of their home, as of September 2026. HUD leaves out tracts with 10 or fewer voucher holders to protect them; those are withheld, never zero.
+
+- id: hud_qct
+  name: HUD Qualified Census Tracts (LIHTC)
+  publisher: U.S. Department of Housing and Urban Development
+  url: https://www.huduser.gov/portal/datasets/qct.html
+  license: Public domain (U.S. government work)
+  cadence: Yearly, published in the fall for the next year
+  next: The 2028 list, in the fall of 2027.
+  note: Tracts where at least half of households earn under 60% of area median gross income or the poverty rate is 25% or more; tax credit projects in them can get a 30% larger basis. The 2027 list is read from HUD's open-data layer. The 2026 list is only on HUD User, which refuses scripted downloads, so it is not loaded.
+
+- id: hud_dda
+  name: HUD Difficult Development Areas (LIHTC)
+  publisher: U.S. Department of Housing and Urban Development
+  url: https://www.huduser.gov/portal/datasets/qct.html
+  license: Public domain (U.S. government work)
+  cadence: Yearly, published in the fall for the next year
+  next: The 2028 list, in the fall of 2027.
+  note: Areas with high construction, land and utility costs relative to income. In metro areas HUD designates ZIP code areas (Small Area DDAs); elsewhere whole counties. The 2027 list is read from HUD's open-data layer; the 2026 list is only on HUD User, which refuses scripted downloads, so it is not loaded.
+
+- id: oz
+  name: Qualified Opportunity Zones
+  publisher: U.S. Department of the Treasury and IRS (designations), mapped by HUD
+  url: https://www.cdfifund.gov/opportunity-zones
+  license: Public domain (U.S. government work)
+  cadence: Every ten years (the 2025 tax law made the program permanent)
+  next: The next round of designations is due in 2036.
+  note: Two rounds. The 2018 designations were made on 2010 census tracts (HUD's Opportunity Zones layer); a 2020 tract counts when at least half its land lay in a designated 2010 tract (Census 2010-2020 tract relationship file). The 6,576 tracts Treasury designated in November 2026, in force from January 1, 2027, come from HUD's Opportunity Zones 2 layer, on 2020 tracts.
+
+- id: hud_lihtc
+  name: HUD Low-Income Housing Tax Credit database
+  publisher: U.S. Department of Housing and Urban Development
+  url: https://lihtc.huduser.gov/
+  license: Public domain (U.S. government work)
+  cadence: Yearly
+  next: HUD adds a year of properties placed in service each year, with a lag of a year or more.
+  note: Properties financed with Low-Income Housing Tax Credits, read from HUD's open-data layer (property fields only; never the contact, company or telephone fields). A property is placed at the address of its largest building; HUD says points geocoded only to a ZIP code or county may fall in the wrong tract, so tracts, towns and ZIPs count only those geocoded to a street address, block group or tract.
+
+- id: hud_fmr
+  name: HUD Fair Market Rents and Small Area Fair Market Rents
+  publisher: U.S. Department of Housing and Urban Development
+  url: https://www.huduser.gov/portal/datasets/fmr.html
+  license: Public domain (U.S. government work)
+  cadence: Yearly, published in the fall for the next fiscal year
+  next: Each fiscal year starts October 1.
+  note: Not loaded yet. Waits for a HUD API token in the repo .env (HUD_API_KEY); the pipeline reads the HUD User API once it is there.
+
+- id: hud_il
+  name: HUD income limits
+  publisher: U.S. Department of Housing and Urban Development
+  url: https://www.huduser.gov/portal/datasets/il.html
+  license: Public domain (U.S. government work)
+  cadence: Yearly, in the spring
+  next: Usually April or May.
+  note: Not loaded yet. Waits for a HUD API token in the repo .env (HUD_API_KEY); the pipeline reads the HUD User API once it is there.
+
+- id: svi
+  name: CDC/ATSDR Social Vulnerability Index
+  publisher: Centers for Disease Control and Prevention / Agency for Toxic Substances and Disease Registry
+  url: https://www.atsdr.cdc.gov/place-health/php/svi/index.html
+  license: Public domain (U.S. government work)
+  cadence: Every two years
+  next: CDC updates it every two years from the newest ACS 5-year release.
+  note: 2022 edition (ACS 2018–2022). Percentile ranks among all U.S. tracts, and in CDC's county file among all U.S. counties, overall and for four themes, shown as published (CDC's 0–1 rank shown as a percent). Ranks are relative, so they are never added up to larger places. The index weighs race and ethnicity, disability and family types, so it is described, never screened or ranked here.
+
+- id: nri
+  name: FEMA National Risk Index
+  publisher: Federal Emergency Management Agency
+  url: https://www.fema.gov/flood-maps/products-tools/national-risk-index
+  license: Public domain (U.S. government work; FEMA data terms)
+  cadence: About yearly
+  next: FEMA updates it about once a year; its data now sits in FEMA's Resilience Analysis and Planning Tool.
+  note: December 2025 data (version 1.20.0), read from FEMA's own NRI feature layers for tracts and counties, since the NRI download site moved into FEMA's Resilience Analysis and Planning Tool. Scores are national percentiles (0–100), shown as published with FEMA's rating. This version replaces riverine flooding with inland flooding. The composite score folds in social vulnerability, so it is described, never screened or ranked here.
+
+- id: epa_sld
+  name: EPA Smart Location Database (version 3)
+  publisher: U.S. Environmental Protection Agency
+  url: https://www.epa.gov/smartgrowth/smart-location-mapping
+  license: Public domain (U.S. government work)
+  cadence: Occasional (version 3 is from 2021)
+  next: EPA has not announced a version 4.
+  note: The National Walkability Index and transit service frequency (D4C) for 2010 census block groups, from 2019 ACS households and transit schedules gathered around 2020. Carried to 2020 tracts with the Census 2010–2020 block group relationship file and averaged weighted by households; where EPA had no transit schedules (its −99999), the value is missing, not zero.
+
+- id: nces_ccd
+  name: NCES Common Core of Data, public school directory
+  publisher: National Center for Education Statistics, read through the Urban Institute's Education Data Portal
+  url: https://nces.ed.gov/ccd/
+  license: Public domain (U.S. government work); the Education Data Portal is free to use with credit to the Urban Institute
+  cadence: Yearly
+  next: Each school year's directory, about a year after it starts.
+  note: Open regular public schools (district and charter), not fully virtual, at NCES's coordinates (school year 2024–25).
+
+# ---- seven metros in depth (pipeline/realinsights/release/metros.py)
+- id: gtfs
+  name: Transit agencies' GTFS schedules
+  publisher: Each transit agency (listed in the note)
+  url: https://gtfs.org/
+  license: Each agency's open data terms
+  cadence: Agencies publish new schedules several times a year
+  next: Each data release reads the agencies' current feeds.
+  note: "Philadelphia (Philadelphia, Delaware, Montgomery, Bucks and Chester counties): SEPTA bus and rail, PATCO. Pittsburgh (Allegheny County): Pittsburgh Regional Transit. New York (the five boroughs): MTA NYC Transit subway and buses, MTA Bus Company, LIRR, Metro-North. Chicago (Cook County): CTA, Pace, Metra. Los Angeles (Los Angeles County): LA Metro bus and rail, LADOT, Big Blue Bus, Foothill Transit, Culver CityBus, Norwalk Transit, Montebello Bus Lines, GTrans, Pasadena Transit, Santa Clarita Transit and BurbankBus (Metrolink, Torrance Transit and Glendale Beeline refuse scripted downloads, HTTP 403, and Long Beach Transit's feed is not a direct download, so they are left out). San Francisco (San Francisco County): Muni, BART, Caltrain. Seattle (King County): King County Metro, Sound Transit. NJ Transit and AC Transit are left out (account or key needed). One representative Wednesday per metro, named with each value."
+
+- id: fema_nfhl
+  name: FEMA National Flood Hazard Layer
+  publisher: Federal Emergency Management Agency
+  url: https://www.fema.gov/flood-maps/national-flood-hazard-layer
+  license: Public domain (U.S. government work)
+  cadence: Updated continuously as flood maps change
+  next: Each data release reads the effective maps.
+  note: Special Flood Hazard Areas (the 1% annual-chance flood zone) for the seven metros' counties, from FEMA's public NFHL map service (layer 28). When FEMA's service refuses connections, the pipeline reads Esri's Living Atlas copy of the effective NFHL instead, and the value's vintage says so. Shares are of land, with Census TIGER 2024 area water removed.
+
+- id: nlcd_tcc
+  name: USFS/NLCD Tree Canopy Cover
+  publisher: USDA Forest Service, through the Multi-Resolution Land Characteristics Consortium (MRLC)
+  url: https://www.mrlc.gov/data/nlcd-2021-usfs-tree-canopy-cover-conus
+  license: Public domain (U.S. government work)
+  cadence: Yearly maps, released every few years
+  next: Newer years are published as the Forest Service updates the series.
+  note: Percent tree canopy in 30 m cells for 2021 (version 2021-4), read from MRLC's map service and averaged over each place's land.
+
+- id: osm
+  name: OpenStreetMap
+  publisher: OpenStreetMap contributors
+  url: https://www.openstreetmap.org/copyright
+  license: Open Database License (ODbL) 1.0
+  cadence: Continuous
+  next: Each data release reads the map as it stands.
+  note: Supermarkets and grocery stores, pharmacies, clinics, doctors and hospitals, and parks, read through the public Overpass API once per county, or from Geofabrik's daily state extracts when Overpass is at capacity; each value's vintage names the data's date and which was read. Volunteer-mapped, so coverage varies. Data © OpenStreetMap contributors.
+
+- id: eviction_lab
+  name: Eviction Lab, Eviction Tracking System
+  publisher: Eviction Lab, Princeton University
+  url: https://evictionlab.org/eviction-tracking/
+  license: Eviction Lab terms of use (to be confirmed before publishing)
+  cadence: Monthly
+  next: Not loaded yet.
+  note: Eviction filings by tract or ZIP code for the cities the Eviction Lab tracks. evictionlab.org refuses scripted downloads (HTTP 403), so its CSV is downloaded by hand into pipeline/raw/release/extra/eviction/ and the pipeline reads it from there.

@@ -267,6 +267,12 @@ export function treeSpots(meshes: THREE.Mesh[], species: (i: number) => string |
 
 type Set_ = { leaves: THREE.InstancedMesh; branches: THREE.InstancedMesh; trees: number[] };
 
+/** The whole sphere is inside the frustum (every plane has it on the inner side). */
+function sphereInside(f: THREE.Frustum, s: THREE.Sphere): boolean {
+  for (const p of f.planes) if (p.distanceToPoint(s.center) < s.radius) return false;
+  return true;
+}
+
 /**
  * The real look's trees. Add `group` beside the layer's meshes (model space); call `update` every frame with the
  * camera: the trees in view go into the instanced meshes at the detail the zoom needs (only when the view or the
@@ -278,10 +284,15 @@ export class RealTrees {
   private sets: Record<string, Set_> = {};
   private frustum = new THREE.Frustum();
   private m4 = new THREE.Matrix4();
-  private pad = new THREE.Sphere();
   private variant: number[];
   private drawn = -1;
-  private key = "";
+  // the view the trees were last culled for: camera, projection, the layer's lift, lite, squash (numbers, no string)
+  private last = new Float64Array(16 + 16 + 3).fill(NaN);
+  // culling: each tree's padded bounds and its two sets (full and lite), and a coarse grid of cells over them, so a
+  // view tests a cell before the trees in it
+  private padded: THREE.Sphere[] = [];
+  private setOf: [Set_, Set_][] = [];
+  private cells: { sphere: THREE.Sphere; trees: number[] }[] = [];
   private matrices: THREE.Matrix4[];
   private spheres: THREE.Sphere[];
   private colors: THREE.Color[];
@@ -380,24 +391,69 @@ export class RealTrees {
     });
   }
 
+  /** The view changed enough to cull again (the old string key's precision: 1e-3 view, 1e-4 projection). */
+  private viewChanged(camera: THREE.Camera, parent: THREE.Object3D, lite: boolean, squash: number): boolean {
+    const L = this.last;
+    const v = camera.matrixWorldInverse.elements;
+    const p = camera.projectionMatrix.elements;
+    let changed = false;
+    for (let i = 0; i < 16; i++) {
+      if (!(Math.abs(v[i] - L[i]) < 5e-4)) changed = true;
+      if (!(Math.abs(p[i] - L[16 + i]) < 5e-5)) changed = true;
+    }
+    const lift = parent.matrixWorld.elements[13];
+    if (!(Math.abs(lift - L[32]) < 5e-3) || (lite ? 1 : 0) !== L[33] || !(Math.abs(squash - L[34]) < 5e-4)) changed = true;
+    if (!changed) return false;
+    for (let i = 0; i < 16; i++) {
+      L[i] = v[i];
+      L[16 + i] = p[i];
+    }
+    L[32] = lift;
+    L[33] = lite ? 1 : 0;
+    L[34] = squash;
+    return true;
+  }
+
+  /** The padded bounds, each tree's sets and the grid, built on the first update. */
+  private index() {
+    const CELL = 60; // m
+    const byCell = new Map<number, number[]>();
+    this.spots.forEach((t, i) => {
+      // exploded, heights ease down: the bounds only get smaller, so the unsquashed ones are safe
+      // with a margin: a tree just out of view still casts its shadow into it
+      const pad = this.spheres[i].clone();
+      pad.radius += 4 + t.h * 0.8;
+      this.padded.push(pad);
+      this.setOf.push([this.sets[`${t.form}|${this.variant[i]}|false`], this.sets[`${t.form}|${this.variant[i]}|true`]]);
+      const k = Math.floor(t.x / CELL) * 100003 + Math.floor(t.z / CELL);
+      let c = byCell.get(k);
+      if (!c) byCell.set(k, (c = []));
+      c.push(i);
+    });
+    const box = new THREE.Box3();
+    const b = new THREE.Box3();
+    for (const trees of byCell.values()) {
+      box.makeEmpty();
+      for (const i of trees) box.union(this.padded[i].getBoundingBox(b));
+      this.cells.push({ sphere: box.getBoundingSphere(new THREE.Sphere()), trees });
+    }
+  }
+
   /** Fill the instanced meshes with the trees in view. pxPerM: device pixels per metre (orthographic zoom). */
   update(camera: THREE.Camera, parent: THREE.Object3D, pxPerM: number, squash: number): boolean {
     parent.updateWorldMatrix(true, false);
     const lite = pxPerM * 14 < 70; // a 14 m tree under ~70 px: the light trees
-    const key = `${camera.matrixWorldInverse.elements.map((e) => e.toFixed(3)).join()}|${(camera as THREE.OrthographicCamera).projectionMatrix.elements.map((e) => e.toFixed(4)).join()}|${parent.matrixWorld.elements[13].toFixed(2)}|${lite}|${squash.toFixed(3)}`;
-    if (key === this.key) return false;
-    this.key = key;
+    if (!this.viewChanged(camera, parent, lite, squash)) return false;
+    if (!this.cells.length) this.index();
     this.m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(parent.matrixWorld);
     this.frustum.setFromProjectionMatrix(this.m4);
     for (const s of Object.values(this.sets)) s.trees.length = 0;
-    this.spots.forEach((t, i) => {
-      // exploded, heights ease down: the bounds only get smaller, so the unsquashed ones are safe
-      // with a margin: a tree just out of view still casts its shadow into it
-      this.pad.copy(this.spheres[i]);
-      this.pad.radius += 4 + t.h * 0.8;
-      if (!this.frustum.intersectsSphere(this.pad)) return;
-      this.sets[`${t.form}|${this.variant[i]}|${lite}`].trees.push(i);
-    });
+    const li = lite ? 1 : 0;
+    for (const c of this.cells) {
+      const inside = sphereInside(this.frustum, c.sphere);
+      if (!inside && !this.frustum.intersectsSphere(c.sphere)) continue;
+      for (const i of c.trees) if (inside || this.frustum.intersectsSphere(this.padded[i])) this.setOf[i][li].trees.push(i);
+    }
     // what is drawn: unchanged (only the view moved) means the shadow map need not be redrawn
     let h = lite ? 1 : 0;
     for (const s of Object.values(this.sets)) for (const ti of s.trees) h = (h * 31 + ti + 1) % 2147483647;

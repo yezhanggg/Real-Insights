@@ -14,6 +14,7 @@ from .common import RAW, STATES, download, log
 # ------------------------------------------------------------------ Census Population Estimates
 PEP_SUB = "https://www2.census.gov/programs-surveys/popest/datasets/2020-{y}/cities/totals/sub-est{y}.csv"
 PEP_CO = "https://www2.census.gov/programs-surveys/popest/datasets/2020-{y}/counties/totals/co-est{y}-alldata.csv"
+PEP_CBSA = "https://www2.census.gov/programs-surveys/popest/datasets/2020-{y}/metro/totals/cbsa-est{y}-alldata.csv"
 
 
 def _latest(url: str, name: str, years: tuple[int, ...] | None = None) -> tuple[pd.DataFrame, int]:
@@ -28,13 +29,14 @@ def _latest(url: str, name: str, years: tuple[int, ...] | None = None) -> tuple[
 
 
 def pep() -> dict:
-    """{'year': 2025, 'years': [...], 'state': {fips: [pops]}, 'county': {geoid5: [...]}, 'place': {geoid7: [...]}, 'mcd': {geoid10: [...]}}"""
+    """{'year': 2025, 'years': [...], 'state': {fips: [pops]}, 'county': {geoid5: [...]}, 'place': {geoid7: [...]}, 'mcd': {geoid10: [...]},
+    'metro': {cbsa: [...]}} (metro areas as the estimates delineate them: OMB July 2023 for vintage 2023 on)"""
     sub, y = _latest(PEP_SUB, "sub-est{y}.csv")
     co, y2 = _latest(PEP_CO, "co-est{y}-alldata.csv")
     y = min(y, y2)
     years = list(range(2020, y + 1))
     cols = [f"POPESTIMATE{v}" for v in years]
-    out: dict = {"year": y, "years": [str(v) for v in years], "state": {}, "county": {}, "place": {}, "mcd": {}}
+    out: dict = {"year": y, "years": [str(v) for v in years], "state": {}, "county": {}, "place": {}, "mcd": {}, "metro": {}}
     for _, r in co.iterrows():
         vals = [int(r[c]) for c in cols]
         if r["SUMLEV"] == "040":
@@ -50,7 +52,13 @@ def pep() -> dict:
             out["place"][r["STATE"] + r["PLACE"]] = vals
         elif r["SUMLEV"] == "061":
             out["mcd"][r["STATE"] + r["COUNTY"] + r["COUSUB"]] = vals
-    log(f"  population estimates {y}: {len(out['place']):,} places, {len(out['mcd']):,} townships, {len(out['county']):,} counties")
+    try:
+        cb, _ = _latest(PEP_CBSA, "cbsa-est{y}-alldata.csv", years=(y,))
+        for _, r in cb[cb["LSAD"] == "Metropolitan Statistical Area"].iterrows():
+            out["metro"][r["CBSA"]] = [int(r[c]) for c in cols]
+    except FileNotFoundError:
+        log(f"  population estimates: no {y} metro file yet; metros take the ACS population")
+    log(f"  population estimates {y}: {len(out['place']):,} places, {len(out['mcd']):,} townships, {len(out['county']):,} counties, {len(out['metro']):,} metros")
     return out
 
 
@@ -116,6 +124,46 @@ def bps(last_year: int | None = None) -> dict:
                     out["months"]["mcd"][stf + county + fmcd][str(year)] = months
     log(f"  building permits {FIRST_YEAR}–{last}: {len(out['place']):,} places, {len(out['mcd']):,} townships, {len(out['county']):,} counties")
     return out
+
+
+BPS_CBSA = "https://www2.census.gov/econ/bps/CBSA%20(beginning%20Jan%202024)/cbsa{y}a.txt"
+BPS_CBSA_FIRST = 2024  # the first year the Census tabulated metros on the July 2023 delineation
+
+
+def bps_metro(B: dict, members: dict[str, list[str]], cbsa_of: dict[str, str]) -> tuple[dict[str, dict], str]:
+    """Permits by metro on today's boundaries: {metro token: {year: (units, units in 5+, value)}}, and a note.
+
+    From 2024 the Census publishes metro (CBSA) files on the July 2023 delineation, and they are read as published.
+    Its earlier metro files use older boundaries, so earlier years are the sum of the metro's counties: the same sum
+    the Census makes (its 2024 and 2025 metro figures equal the sum of the counties in its county files, counties not
+    in those files adding nothing). A year with none of the metro's counties in the county file has no figure."""
+    out: dict[str, dict] = {m: {} for m in members}
+    cbsa_years = [y for y in B["years"] if int(y) >= BPS_CBSA_FIRST]
+    read = []
+    for y in cbsa_years:
+        try:
+            p = download(BPS_CBSA.format(y=y), RAW / "bps" / f"cbsa{y}a.txt")
+        except FileNotFoundError:
+            continue
+        read.append(y)
+        for r in _rows(p.read_text(encoding="latin-1")):
+            m = cbsa_of.get(r[2].zfill(5))
+            if m:
+                u, u5, v = _units(r[5:])
+                out[m][y] = (u, u5, v * 1000)  # metro files give value in thousands of dollars
+    for m, cs in members.items():
+        for y in B["years"]:
+            if y in read:
+                continue
+            parts = [B["county"][c][y] for c in cs if c in B["county"] and y in B["county"][c]]
+            if parts:
+                out[m][y] = tuple(sum(x) for x in zip(*parts))
+    first = read[0] if read else None
+    note = (f"From {first} on, the Census's own metro (CBSA) figures; earlier years are the sum of the metro's counties, as "
+            f"the Census adds them, so every year uses the July 2023 metro boundaries.") if first else \
+        "Summed from the metro's counties (Census county files), so every year uses the July 2023 metro boundaries."
+    log(f"  building permits by metro: {len(members):,} metros (metro files {', '.join(read) or 'none'}; earlier years from counties)")
+    return out, note
 
 
 def imputed_note(months: dict[str, int] | None, years: list[str]) -> str | None:
@@ -215,6 +263,8 @@ def lodes(states: list[str] | None = None, last_year: int | None = None, exact: 
         w = w.join(x, on="w_geocode")
         w["county"] = w["w_geocode"].str[:5]
         w["tract"] = w["w_geocode"].str[:11]
+        if fips == "09":
+            _ct_planning_regions(w)
         out["years"][fips] = year
         out["state"][fips] = [int(w["C000"].sum()), int(w["CE03"].sum())]
         for level, col in (("county", "county"), ("tract", "tract"), ("zcta", "zcta"), ("place", "stplc"), ("mcd", "ctycsub")):
@@ -227,6 +277,23 @@ def lodes(states: list[str] | None = None, last_year: int | None = None, exact: 
     out["year"] = ys[-1] if ys else None
     log(f"  LODES {out['year']}: {len(out['state'])} states, {len(out['tract']):,} tracts" + (f" (some states from {ys[0]})" if len(ys) > 1 else ""))
     return out
+
+
+def _ct_planning_regions(w: pd.DataFrame) -> None:
+    """Connecticut: LODES keeps the 2020 blocks' old counties, but the release (like the ACS since 2022) uses the
+    planning regions, with new county codes for its counties, towns and tracts. Each block's town (county
+    subdivision, the same five-digit code in both) says which planning region it is in; tract codes are unchanged.
+    Without this, Connecticut's counties, towns and tracts would find no jobs and read as zero."""
+    from .geo import gazetteer
+
+    cs = gazetteer("cousubs")
+    region = {g[5:]: g[:5] for g in cs["GEOID"] if g.startswith("09")}
+    town = w["ctycsub"].astype(str).str[-5:]
+    new = town.map(region)
+    ok = new.notna()
+    w.loc[ok, "county"] = new[ok]
+    w.loc[ok, "tract"] = new[ok] + w.loc[ok, "w_geocode"].str[5:11]
+    w.loc[ok, "ctycsub"] = new[ok] + town[ok]
 
 
 def yearly(a: float | None, b: float | None, years: int) -> float | None:
@@ -272,15 +339,69 @@ def bea() -> dict:
     inc, iy = _bea_table("CAINC1")
     pc = inc[inc["LineCode"] == "3"].set_index("GeoFIPS")[iy].apply(num)
     pyear = max(y for y in iy if pd.notna(pc.loc["00000", y]))
+    pi = inc[inc["LineCode"] == "1"].set_index("GeoFIPS")[iy].apply(num)
+    ppop = inc[inc["LineCode"] == "2"].set_index("GeoFIPS")[iy].apply(num)
     out = {
         "year": int(year),
         "pcpi_year": int(pyear),
         "gdp": {f: float(v) * 1000 for f, v in cur[year].items() if pd.notna(v)},
         "gdp_real": {f: {y: float(v) for y, v in r.items() if pd.notna(v)} for f, r in real.iterrows()},
         "pcpi": {f: float(v) for f, v in pc[pyear].items() if pd.notna(v)},
+        # For metros, summed from counties: personal income (dollars) and the population BEA divides it by.
+        "pi": {f: float(v) * 1000 for f, v in pi[pyear].items() if pd.notna(v)},
+        "pi_pop": {f: float(v) for f, v in ppop[pyear].items() if pd.notna(v)},
+        "names": dict(zip(gdp["GeoFIPS"], gdp["GeoName"].str.strip())),
     }
     log(f"  BEA: GDP {year} for {len(out['gdp']):,} areas, personal income {pyear} for {len(out['pcpi']):,}")
     return out
+
+
+def bea_combos(E: dict, counties: pd.DataFrame) -> dict[str, str]:
+    """County GEOID -> BEA area code, for the counties BEA publishes only combined with a neighbor: Virginia's
+    independent cities ("Albemarle + Charlottesville, VA*" is 51901) and Kalawao with Maui. Read off BEA's own names."""
+    import re
+
+    out: dict[str, str] = {}
+    for code, name in E["names"].items():
+        if "+" not in name:
+            continue
+        mine = counties[counties["GEOID"].str[:2] == code[:2]]
+        by_name = {n.lower(): g for g, n in zip(mine["GEOID"], mine["name"])}
+        for p in re.split(r",\s*|\s*\+\s*", re.sub(r",\s*[A-Z]{2}\*?$", "", name).strip()):
+            p = p.strip().rstrip("*")
+            # "James City" is a county, "Fairfax City" a city: try the county first.
+            cand = [f"{p} County", f"{p} city", *([f"{p[:-5]} city"] if p.endswith(" City") else [])]
+            hit = next((by_name[c.lower()] for c in cand if c.lower() in by_name), None)
+            if hit:
+                out[hit] = code
+    return out
+
+
+def bea_metro(E: dict, members: list[str], combos: dict[str, str]) -> tuple[dict, str | None]:
+    """GDP (current dollars) and personal income per resident for one metro, summed from its counties (BEA's metro
+    figures are the same sums), and a note when a county can't be placed. Real GDP is not summed: chained dollars
+    don't add up across areas."""
+    areas: set[str] = set()
+    for c in members:
+        if c in E["gdp"] or c in E["pi"]:
+            areas.add(c)
+        elif c in combos:
+            areas.add(combos[c])
+        else:
+            return {}, None
+    inside = set(members)
+    split = [a for a in areas if a in combos.values() and any(combos.get(c) == a and c not in inside for c in combos)]
+    if split:
+        return {}, "BEA publishes one of this metro's counties only combined with a neighbor outside the metro."
+    gdp = [E["gdp"].get(a) for a in areas]
+    pi = [E["pi"].get(a) for a in areas]
+    pop = [E["pi_pop"].get(a) for a in areas]
+    out: dict = {}
+    if all(v is not None for v in gdp):
+        out["gdp"] = sum(gdp)
+    if all(v is not None for v in pi + pop) and sum(pop):
+        out["personal_income_per_capita"] = round(sum(pi) / sum(pop))
+    return out, None
 
 
 def job_fields(acc: list[int] | None) -> dict:

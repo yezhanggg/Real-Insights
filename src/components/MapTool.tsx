@@ -1,10 +1,11 @@
 // The map tool, laid out like the VisionPitts Explore screen: the map fills the window and everything floats on it.
-// Top-left: Home. Left: the Data panel (boundaries, datasets and map settings). Right: the question box, with the
+// Top-left: Home. Left: the Data panel (boundaries, the largest metro areas, datasets and map settings). Right: the question box, with the
 // details panel under it: the clicked place's Datasheet and Visions, or a dataset's details. Bottom-left: the legend.
 // Top-center: a one-line hint until something is selected.
 import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Download, Home, Hourglass, Info, LocateFixed, Lock, MapPinned, MousePointerClick, Search, Unplug, X } from 'lucide-react';
+import { api, useData } from '../lib/api';
 import { getLayer, layers, site } from '../lib/content';
 import { bytes, coords, cx, formatValue, longDate } from '../lib/format';
 import { navigate } from '../lib/router';
@@ -16,6 +17,7 @@ import ChatBox from './ChatBox';
 import Legend from './Legend';
 import { PanelFrame, Rail, Section, SPRING_TAB, Switch } from './primitives';
 import { BOUNDARIES, levelForZoom, selectPlace } from '../lib/boundaries';
+import type { SearchHit } from '../core/search';
 import PlacePanel from './place/PlacePanel';
 import { Badge } from './ui';
 
@@ -117,7 +119,7 @@ function BoundarySection() {
   const set = useApp((s) => s.set);
   return (
     <div className="space-y-2">
-      <div className="grid grid-cols-5 gap-1 rounded-xl bg-stone-100 p-1" role="radiogroup" aria-label="Boundaries">
+      <div className="grid grid-cols-6 gap-1 rounded-xl bg-stone-100 p-1" role="radiogroup" aria-label="Boundaries">
         {BOUNDARIES.map((b) => (
           <button
             key={b.id}
@@ -146,6 +148,58 @@ function BoundarySection() {
         </div>
       )}
       {(!info || info.status === 'ok' || info.status === 'zoom' || !level) && <p className="px-1 text-caption text-slate-600">{level ? 'Click any shape for its datasheet and Visions.' : 'Boundaries are off. Pick a kind of place to outline it.'}</p>}
+    </div>
+  );
+}
+
+/** The metro areas the site follows closely come first; the rest of the 50 largest follow by population. */
+const FIRST_METROS = ['Philadelphia', 'Pittsburgh', 'New York', 'Chicago', 'Los Angeles', 'San Francisco', 'Seattle'];
+const compact = (n: number | null) => (n == null ? '' : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : `${Math.round(n / 1e3)}K`);
+
+function MetroSection() {
+  const place = useApp((s) => s.place);
+  const r = useData<SearchHit[]>('top-metros', () => api.top(undefined, 50, 'metro'));
+  const [q, setQ] = useState('');
+  const { list, lead } = useMemo(() => {
+    const all = r.data ?? [];
+    // "Philadelphia-Camden-Wilmington, PA-NJ-DE-MD" leads with Philadelphia.
+    const city = (m: SearchHit) => m.name.split(/[-,]/)[0].trim();
+    const first = FIRST_METROS.map((c) => all.find((m) => city(m) === c)).filter((m): m is SearchHit => !!m);
+    const ordered = [...first, ...all.filter((m) => !first.includes(m))];
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+    if (words.length) return { list: ordered.filter((m) => words.every((w) => m.name.toLowerCase().includes(w))), lead: 0 };
+    return { list: ordered, lead: first.length };
+  }, [r.data, q]);
+  if (r.loading) return <div className="h-24 animate-pulse rounded-xl bg-stone-100" aria-label="Loading metro areas" />;
+  if (r.error || !r.data?.length) return <p className="px-1 text-caption text-slate-600">Metro areas open with the next data release.</p>;
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center gap-2 rounded-xl bg-white px-2.5 ring-1 ring-stone-200/80 focus-within:ring-2 focus-within:ring-violet-300">
+        <Search className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a metro area" aria-label="Find a metro area" className="w-full bg-transparent py-1.5 text-small outline-none placeholder:text-slate-400" />
+      </div>
+      <ul className="scroll-quiet max-h-[264px] overflow-y-auto" aria-label="The 50 largest metro areas">
+        {list.map((m, i) => {
+          const [name, states] = m.name.split(/,\s*(?=[A-Z]{2}(?:-[A-Z]{2})*$)/);
+          const on = place === m.token;
+          return (
+            <li key={m.token} className={cx(lead > 0 && i === lead && 'mt-1 border-t border-stone-200/80 pt-1')}>
+              <button
+                type="button"
+                onClick={() => selectPlace(m.token)}
+                aria-current={on || undefined}
+                title={`${m.name}: open its datasheet`}
+                className={cx('flex w-full items-baseline gap-2 rounded-lg px-2 py-1.5 text-left transition', on ? 'bg-violet-50 text-violet-900' : 'text-slate-700 hover:bg-stone-100 hover:text-slate-950')}
+              >
+                <span className="min-w-0 flex-1 truncate text-small font-medium">{name}</span>
+                {states && <span className="shrink-0 text-caption text-slate-400">{states}</span>}
+                <span className="tnum w-11 shrink-0 text-right text-caption text-slate-500">{compact(m.population)}</span>
+              </button>
+            </li>
+          );
+        })}
+        {!list.length && <li className="px-1 py-2 text-small text-slate-500">No metro area matches "{q}".</li>}
+      </ul>
     </div>
   );
 }
@@ -387,8 +441,11 @@ export default function MapTool({ focus }: { focus?: string }) {
       </div>
 
       <Rail title="Data" open={railOpen} onToggle={(o) => set({ railOpen: o })}>
-        <Section title="Boundaries" sub="State, county, city, ZIP or tract">
+        <Section title="Boundaries" sub="State, metro, county, city, ZIP or tract">
           <BoundarySection />
+        </Section>
+        <Section title="Metro areas" sub="The 50 largest: click one for its datasheet">
+          <MetroSection />
         </Section>
         <Section title="Datasets" sub="Turn on as many as you like">
           <LayersSection />

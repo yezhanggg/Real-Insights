@@ -52,7 +52,7 @@ export const api = {
   series: (t: string, field: string) => getData<SeriesResult>('series', { t, field }),
   edges: (t: string, lens?: string) => getData<EdgesResult>('edges', { t, lens }),
   search: (q: string, limit = 8) => getData<{ results: SearchHit[] }>('search', { q, limit }).then((r) => r.results),
-  top: (state?: string, limit = 12) => getData<{ results: SearchHit[] }>('top', { state, limit }).then((r) => r.results),
+  top: (state?: string, limit = 12, level?: 'town' | 'metro') => getData<{ results: SearchHit[] }>('top', { state, limit, level }).then((r) => r.results),
   compare: (p: string[], base?: string | null, fields?: string[]) => getData<CompareResult>('compare', { p: p.join(','), base: base ?? undefined, fields: fields?.join(',') }),
   screen: (c: ScreenCriteria) => getData<ScreenResult>('screen', { c: JSON.stringify(c) }),
   parcel: (address: string) => getData<ParcelResult>('parcel', { address }),

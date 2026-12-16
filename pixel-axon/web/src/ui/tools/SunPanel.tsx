@@ -152,7 +152,9 @@ const TREES: { value: TreeMode; label: string; title: string }[] = [
   { value: "off", label: "No trees", title: "Trees cast no shade" },
 ];
 
-export function SunPanel({ info }: { info: ModelInfo }) {
+/** The day and the clock (season presets, a date, the year and the day scrubbers with play): the one clock that
+ *  the sun, the night lights and traffic share (useSun). Shown in the Time card, or inside the sun tool. */
+export function TimeControls({ info }: { info: ModelInfo }) {
   useEffect(() => setSunGeo(info), [info]);
   const geo = useSun((s) => s.geo);
   const date = useSun((s) => s.date);
@@ -160,26 +162,17 @@ export function SunPanel({ info }: { info: ModelInfo }) {
   const playing = useSun((s) => s.playing);
   const playMode = useSun((s) => s.playMode);
   const view = useSun((s) => s.view);
-  const trees = useSun((s) => s.trees);
-  const solarMonth = useSun((s) => s.solarMonth);
   const set = useSun((s) => s.set);
-  const canopy = useSunSources((s) => s.canopy);
-  const solar = useSunSources((s) => s.solar);
   if (!geo) return <p className="sun-note">This model has no place on the globe, so the sun cannot be placed.</p>;
-
   const day = sunDay(date, geo);
   const { lo, hi } = clockRange(day);
-  const sun = sunAtClock(date, minutes, geo);
-  const up = sun.el > 0;
   const pct = hi > lo ? ((Math.min(hi, Math.max(lo, minutes)) - lo) / (hi - lo)) * 100 : 0;
   const season = seasonOf(date);
   const [year] = ymd(date);
   const doy = dayOfYear(date);
   const nDays = daysInYear(year);
-  const ratio = up ? 1 / Math.tan((Math.max(0.5, sun.el) * Math.PI) / 180) : Infinity;
   const dayPlaying = playing && playMode === "day";
   const yearPlaying = playing && playMode === "year";
-
   const pick = (s: Season) => {
     if (s === "today") {
       const now = easternNow();
@@ -188,10 +181,8 @@ export function SunPanel({ info }: { info: ModelInfo }) {
       setSunDate(now.date, now.minutes >= r.lo && now.minutes <= r.hi ? now.minutes : Math.round(d.noon));
     } else setSunDate(seasonDate(s, year));
   };
-  const treeNote = trees === "off" ? "trees not counted" : canopy ? `measured tree canopy (${canopy.extent}; heights ${canopy.height})${trees === "bare" ? ", bare" : ", in leaf"}` : trees === "bare" ? "trees as crowns, bare" : "trees as solid crowns";
-
   return (
-    <div className="sun-panel">
+    <div className="sun-panel sun-clockset">
       <div className="sun-row">
         <Seg<Season | "custom">
           id="sun-season"
@@ -264,6 +255,36 @@ export function SunPanel({ info }: { info: ModelInfo }) {
           {clockLabel(minutes)}
         </span>
       </div>
+
+    </div>
+  );
+}
+
+/** The sun tool. time: false when the Time card (TimeControls) is shown elsewhere, so the clock is not drawn twice. */
+export function SunPanel({ info, time = true }: { info: ModelInfo; time?: boolean }) {
+  useEffect(() => setSunGeo(info), [info]);
+  const geo = useSun((s) => s.geo);
+  const date = useSun((s) => s.date);
+  const minutes = useSun((s) => s.minutes);
+  const playing = useSun((s) => s.playing);
+  const view = useSun((s) => s.view);
+  const trees = useSun((s) => s.trees);
+  const solarMonth = useSun((s) => s.solarMonth);
+  const set = useSun((s) => s.set);
+  const canopy = useSunSources((s) => s.canopy);
+  const solar = useSunSources((s) => s.solar);
+  if (!geo) return <p className="sun-note">This model has no place on the globe, so the sun cannot be placed.</p>;
+
+  const day = sunDay(date, geo);
+  const sun = sunAtClock(date, minutes, geo);
+  const up = sun.el > 0;
+  const ratio = up ? 1 / Math.tan((Math.max(0.5, sun.el) * Math.PI) / 180) : Infinity;
+
+  const treeNote = trees === "off" ? "trees not counted" : canopy ? `measured tree canopy (${canopy.extent}; heights ${canopy.height})${trees === "bare" ? ", bare" : ", in leaf"}` : trees === "bare" ? "trees as crowns, bare" : "trees as solid crowns";
+
+  return (
+    <div className="sun-panel">
+      {time && <TimeControls info={info} />}
 
       <div className="sun-sky">
         <SunDial geo={geo} date={date} minutes={minutes} />

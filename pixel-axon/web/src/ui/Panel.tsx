@@ -1,15 +1,13 @@
-import type { ReactElement, ReactNode } from "react";
+import type { ReactElement } from "react";
 import type { Data, Site } from "../data";
-import type { BuildingStats } from "../model/colors";
-import type { ModelInfo } from "../model/info";
 import { useTweened } from "../motion";
 import { startPlay } from "../scene/Scene";
 import { layerName, layerShare } from "../scene/Stack";
 import { type CameraPreset, type ColorMode, LAYER_KEYS, type Shape, type SourceKey, useStore } from "../state";
-import { ModelDisplay, ModelLayers } from "./ModelPanel";
 import { Seg } from "./Seg";
 
-// The controls column: place, explode, layers (with the two class maps), display. Few words.
+// The voxels' controls (explode, layers with the two class maps, views, colour and shape), the place switch and the
+// title block. The shell (ui/shell/Controls.tsx) houses them in fold cards. Few words.
 
 const VIEW_ICON: Record<CameraPreset, ReactElement> = {
   iso: <path d="M10 2.5 16.5 6.25v7.5L10 17.5l-6.5-3.75v-7.5L10 2.5Zm-6.5 3.75L10 10l6.5-3.75M10 10v7.5" />,
@@ -62,7 +60,7 @@ function LayerRow({ data, i, max }: { data: Data; i: number; max: number }) {
   );
 }
 
-function Explode() {
+export function Explode() {
   const explode = useStore((s) => s.explode);
   const playing = useStore((s) => s.playing);
   const set = useStore((s) => s.set);
@@ -111,7 +109,7 @@ function Explode() {
   );
 }
 
-function Layers({ data }: { data: Data }) {
+export function Layers({ data }: { data: Data }) {
   const source = useStore((s) => s.source);
   const allOn = useStore((s) => s.visible.every(Boolean));
   const set = useStore((s) => s.set);
@@ -152,7 +150,7 @@ function Layers({ data }: { data: Data }) {
   );
 }
 
-function Views() {
+export function Views() {
   const camera = useStore((s) => s.camera);
   const setCamera = useStore((s) => s.setCamera);
   return (
@@ -178,21 +176,14 @@ function Views() {
   );
 }
 
-function Display({ model }: { model?: { info: ModelInfo; stats: BuildingStats | null } | null }) {
+/** The voxels' half of the Display card: colour and the pixels' shape. */
+export function VoxelDisplay() {
   const color = useStore((s) => s.color);
   const shape = useStore((s) => s.shape);
   const set = useStore((s) => s.set);
   return (
-    <section className={"card" + (model ? " enter" : "")} aria-labelledby="h-display">
-      <div className="card-head">
-        <h2 id="h-display">Display</h2>
-      </div>
-      <Views />
-      {model ? (
-        <ModelDisplay info={model.info} stats={model.stats} />
-      ) : (
-        <div className="pair">
-          <Seg<ColorMode>
+    <div className="pair">
+      <Seg<ColorMode>
             id="colour"
             label="Colour"
             value={color === "false" ? "true" : color}
@@ -212,10 +203,7 @@ function Display({ model }: { model?: { info: ModelInfo; stats: BuildingStats | 
             ]}
             onChange={(v) => set({ shape: v })}
           />
-        </div>
-      )}
-    </section>
-  );
+        </div>);
 }
 
 export function SiteSwitch({ sites, value, busy, onChange, onPeek }: { sites: Site[]; value: string; busy: boolean; onChange: (id: string) => void; onPeek: (id: string) => void }) {
@@ -238,36 +226,6 @@ export function SiteSwitch({ sites, value, busy, onChange, onPeek }: { sites: Si
       onChange={onChange}
       onPeek={onPeek}
     />
-  );
-}
-
-/** The controls under the place switch. With a model open, its layers and Display tools take the voxels' place.
- *  tools: more cards (the model's Tools card), placed after Display and before the About link. */
-export function Panel({
-  data,
-  model,
-  onAbout,
-  tools,
-}: {
-  data: Data;
-  model: { info: ModelInfo; stats: BuildingStats | null } | null;
-  onAbout: () => void;
-  tools?: ReactNode;
-}) {
-  return (
-    <>
-      <Explode />
-      {model ? <ModelLayers key="layers-m" info={model.info} /> : <Layers key="layers-v" data={data} />}
-      <Display key={model ? "display-m" : "display-v"} model={model} />
-      {tools}
-      <button type="button" className="about-link" onClick={onAbout}>
-        <svg viewBox="0 0 20 20" aria-hidden="true">
-          <circle cx="10" cy="10" r="7.25" />
-          <path d="M10 9v4.5M10 6.4v.1" />
-        </svg>
-        {model ? "How the model was made" : "How the pixels were made"}
-      </button>
-    </>
   );
 }
 

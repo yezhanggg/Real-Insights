@@ -1,0 +1,1701 @@
+{
+  "label": "before",
+  "url": "http://localhost:5301/?site=center-city&mode=model&look=real&perf=1&gpu=0",
+  "date": "2026-12-15T20:15:39.327Z",
+  "runs": [
+    {
+      "cold": {
+        "wallMs": 6451,
+        "firstFrame": 1970,
+        "firstModel": 3359,
+        "modelIn": 5049,
+        "notLookBusy": 5940,
+        "bytes": 14816384,
+        "entryJsBytes": 510098,
+        "gpuTimer": false,
+        "dpr": 1.75
+      },
+      "paths": {
+        "1": {
+          "name": "Idle",
+          "ms": 8017,
+          "vsyncs": 403,
+          "drawn": 403,
+          "dt": {
+            "p50": 17.2,
+            "p95": 25.6,
+            "p99": 25.9,
+            "max": 75.8,
+            "over25": 54,
+            "over50": 1
+          },
+          "drawnDt": {
+            "p50": 19.4,
+            "p95": 23,
+            "p99": 24.4,
+            "max": 81.2,
+            "over25": 1,
+            "over33": 1,
+            "over50": 1
+          },
+          "cpu": {
+            "p50": 1.7,
+            "p95": 3.4,
+            "max": 72.1
+          },
+          "calls": {
+            "avg": 55,
+            "max": 55
+          },
+          "triangles": {
+            "avg": 2409463,
+            "max": 2409463
+          },
+          "memory": {
+            "geometries": 63,
+            "textures": 38,
+            "jsHeapMB": 194
+          },
+          "dpr": 1.5625,
+          "gpu": null,
+          "longTasks": {
+            "count": 1,
+            "totalMs": 80,
+            "maxMs": 80
+          },
+          "commits": {
+            "1": 0,
+            "2": 1
+          },
+          "pin": {
+            "clicks": 0,
+            "framesToHighlight": []
+          },
+          "extra": null
+        },
+        "2": {
+          "name": "360° orbit",
+          "ms": 8254,
+          "vsyncs": 398,
+          "drawn": 398,
+          "dt": {
+            "p50": 17.3,
+            "p95": 26.1,
+            "p99": 50.6,
+            "max": 104.1,
+            "over25": 87,
+            "over50": 4
+          },
+          "drawnDt": {
+            "p50": 19.6,
+            "p95": 26.6,
+            "p99": 48.9,
+            "max": 107.7,
+            "over25": 35,
+            "over33": 9,
+            "over50": 3
+          },
+          "cpu": {
+            "p50": 2.7,
+            "p95": 5.8,
+            "max": 23
+          },
+          "calls": {
+            "avg": 58,
+            "max": 106
+          },
+          "triangles": {
+            "avg": 2580220,
+            "max": 5023366
+          },
+          "memory": {
+            "geometries": 63,
+            "textures": 38,
+            "jsHeapMB": 186
+          },
+          "dpr": 1.5625,
+          "gpu": null,
+          "longTasks": {
+            "count": 1,
+            "totalMs": 74,
+            "maxMs": 74
+          },
+          "commits": {
+            "1": 0,
+            "2": 0
+          },
+          "pin": {
+            "clicks": 1,
+            "framesToHighlight": []
+          },
+          "extra": null
+        },
+        "3": {
+          "name": "Zoom fit → 8 on City Hall",
+          "ms": 25774,
+          "vsyncs": 1271,
+          "drawn": 1271,
+          "dt": {
+            "p50": 17.2,
+            "p95": 25.7,
+            "p99": 26,
+            "max": 150.9,
+            "over25": 233,
+            "over50": 5
+          },
+          "drawnDt": {
+            "p50": 19.9,
+            "p95": 24,
+            "p99": 30,
+            "max": 146.5,
+            "over25": 22,
+            "over33": 11,
+            "over50": 5
+          },
+          "cpu": {
+            "p50": 2.3,
+            "p95": 4.9,
+            "max": 144.5
+          },
+          "calls": {
+            "avg": 80,
+            "max": 106
+          },
+          "triangles": {
+            "avg": 3251309,
+            "max": 7586566
+          },
+          "memory": {
+            "geometries": 63,
+            "textures": 42,
+            "jsHeapMB": 203
+          },
+          "dpr": 1.5625,
+          "gpu": null,
+          "longTasks": {
+            "count": 4,
+            "totalMs": 409,
+            "maxMs": 146
+          },
+          "commits": {
+            "1": 1,
+            "2": 2
+          },
+          "pin": {
+            "clicks": 0,
+            "framesToHighlight": []
+          },
+          "extra": {
+            "cityHall": {
+              "i": 793,
+              "name": "City Hall",
+              "x": 442.20310591302024,
+              "y": 520.780316873472,
+              "z": -0.5383970433292091
+            },
+            "zoomFrom": 0.5692307692307693,
+            "zoomTo": 7.949239028122015
+          }
+        },
+        "4": {
+          "name": "Close-up pan",
+          "ms": 8169,
+          "vsyncs": 390,
+          "drawn": 390,
+          "dt": {
+            "p50": 24,
+            "p95": 25.8,
+            "p99": 25.9,
+            "max": 66.9,
+            "over25": 90,
+            "over50": 2
+          },
+          "drawnDt": {
+            "p50": 21.3,
+            "p95": 24.5,
+            "p99": 28.4,
+            "max": 71,
+            "over25": 11,
+            "over33": 2,
+            "over50": 2
+          },
+          "cpu": {
+            "p50": 2.1,
+            "p95": 4.3,
+            "max": 60.3
+          },
+          "calls": {
+            "avg": 57,
+            "max": 80
+          },
+          "triangles": {
+            "avg": 2520238,
+            "max": 3628240
+          },
+          "memory": {
+            "geometries": 63,
+            "textures": 42,
+            "jsHeapMB": 200
+          },
+          "dpr": 1.75,
+          "gpu": null,
+          "longTasks": {
+            "count": 2,
+            "totalMs": 137,
+            "maxMs": 69
+          },
+          "commits": {
+            "1": 2,
+            "2": 1
+          },
+          "pin": {
+            "clicks": 1,
+            "framesToHighlight": []
+          },
+          "extra": null
+        },
+        "5": {
+          "name": "Pointer sweep (hover)",
+          "ms": 8046,
+          "vsyncs": 622,
+          "drawn": 622,
+          "dt": {
+            "p50": 8.7,
+            "p95": 25.7,
+            "p99": 41.1,
+            "max": 99.3,
+            "over25": 56,
+            "over50": 3
+          },
+          "drawnDt": {
+            "p50": 8.4,
+            "p95": 30.9,
+            "p99": 43.9,
+            "max": 101.1,
+            "over25": 105,
+            "over33": 17,
+            "over50": 3
+          },
+          "cpu": {
+            "p50": 1.4,
+            "p95": 2.9,
+            "max": 16.9
+          },
+          "calls": {
+            "avg": 56,
+            "max": 58
+          },
+          "triangles": {
+            "avg": 2702625,
+            "max": 3405894
+          },
+          "memory": {
+            "geometries": 63,
+            "textures": 42,
+            "jsHeapMB": 196
+          },
+          "dpr": 1,
+          "gpu": null,
+          "longTasks": {
+            "count": 3,
+            "totalMs": 260,
+            "maxMs": 100
+          },
+          "commits": {
+            "1": 156,
+            "2": 1
+          },
+          "pin": {
+            "clicks": 0,
+            "framesToHighlight": []
+          },
+          "extra": null
+        },
+        "6": {
+          "name": "Ten pins",
+          "ms": 10111,
+          "vsyncs": 632,
+          "drawn": 632,
+          "dt": {
+            "p50": 9.1,
+            "p95": 25.1,
+            "p99": 67.4,
+            "max": 891.4,
+            "over25": 32,
+            "over50": 14
+          },
+          "drawnDt": {
+            "p50": 12,
+            "p95": 29.1,
+            "p99": 81.5,
+            "max": 727.3,
+            "over25": 36,
+            "over33": 28,
+            "over50": 14
+          },
+          "cpu": {
+            "p50": 1.6,
+            "p95": 3.4,
+            "max": 550.5
+          },
+          "calls": {
+            "avg": 58,
+            "max": 64
+          },
+          "triangles": {
+            "avg": 2553113,
+            "max": 4533311
+          },
+          "memory": {
+            "geometries": 63,
+            "textures": 42,
+            "jsHeapMB": 197
+          },
+          "dpr": 1,
+          "gpu": null,
+          "longTasks": {
+            "count": 11,
+            "totalMs": 1470,
+            "maxMs": 723
+          },
+          "commits": {
+            "1": 45,
+            "2": 10
+          },
+          "pin": {
+            "clicks": 10,
+            "framesToHighlight": [
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1
+            ]
+          },
+          "extra": {
+            "buildings": [
+              "Comcast Innovation and Technology Center",
+              "Comcast Center",
+              "One Liberty Place",
+              "Two Liberty Place",
+              "Three Logan Square",
+              "The Laurel",
+              "The Shops at Liberty Place",
+              "W Hotel & Element by Westin Philadelphia",
+              "Two Commerce Square",
+              "City Hall"
+            ]
+          }
+        },
+        "7": {
+          "name": "Explode 0→1→0",
+          "ms": 9984,
+          "vsyncs": 578,
+          "drawn": 578,
+          "dt": {
+            "p50": 16.5,
+            "p95": 17.6,
+            "p99": 74.6,
+            "max": 758.9,
+            "over25": 14,
+            "over50": 7
+          },
+          "drawnDt": {
+            "p50": 14.6,
+            "p95": 17.4,
+            "p99": 74.1,
+            "max": 760.8,
+            "over25": 11,
+            "over33": 9,
+            "over50": 7
+          },
+          "cpu": {
+            "p50": 2.6,
+            "p95": 5.2,
+            "max": 750.1
+          },
+          "calls": {
+            "avg": 100,
+            "max": 110
+          },
+          "triangles": {
+            "avg": 4301277,
+            "max": 5122418
+          },
+          "memory": {
+            "geometries": 75,
+            "textures": 43,
+            "jsHeapMB": 208
+          },
+          "dpr": 1,
+          "gpu": null,
+          "longTasks": {
+            "count": 2,
+            "totalMs": 833,
+            "maxMs": 759
+          },
+          "commits": {
+            "1": 472,
+            "2": 0
+          },
+          "pin": {
+            "clicks": 0,
+            "framesToHighlight": []
+          },
+          "extra": null
+        },
+        "8": {
+          "name": "Sun tool Play",
+          "ms": 8066,
+          "vsyncs": 368,
+          "drawn": 368,
+          "dt": {
+            "p50": 8.5,
+            "p95": 34.2,
+            "p99": 149.3,
+            "max": 2674.8,
+            "over25": 34,
+            "over50": 4
+          },
+          "drawnDt": {
+            "p50": 9.8,
+            "p95": 35.8,
+            "p99": 54.7,
+            "max": 489.5,
+            "over25": 36,
+            "over33": 26,
+            "over50": 7
+          },
+          "cpu": {
+            "p50": 1.4,
+            "p95": 33.2,
+            "max": 2656.5
+          },
+          "calls": {
+            "avg": 66,
+            "max": 131
+          },
+          "triangles": {
+            "avg": 2780079,
+            "max": 4114588
+          },
+          "memory": {
+            "geometries": 75,
+            "textures": 44,
+            "jsHeapMB": 204
+          },
+          "dpr": 1,
+          "gpu": null,
+          "longTasks": {
+            "count": 5,
+            "totalMs": 3307,
+            "maxMs": 2669
+          },
+          "commits": {
+            "1": 284,
+            "2": 0
+          },
+          "pin": {
+            "clicks": 0,
+            "framesToHighlight": []
+          },
+          "extra": {
+            "started": true
+          }
+        },
+        "9": {
+          "name": "Look switch",
+          "ms": 8209,
+          "vsyncs": 377,
+          "drawn": 377,
+          "dt": {
+            "p50": 17.2,
+            "p95": 28.4,
+            "p99": 66.4,
+            "max": 599.7,
+            "over25": 79,
+            "over50": 5
+          },
+          "drawnDt": {
+            "p50": 20.4,
+            "p95": 27.9,
+            "p99": 70.3,
+            "max": 597,
+            "over25": 38,
+            "over33": 12,
+            "over50": 5
+          },
+          "cpu": {
+            "p50": 1.6,
+            "p95": 4.1,
+            "max": 497
+          },
+          "calls": {
+            "avg": 47,
+            "max": 106
+          },
+          "triangles": {
+            "avg": 2113240,
+            "max": 5023366
+          },
+          "memory": {
+            "geometries": 72,
+            "textures": 44,
+            "jsHeapMB": 200
+          },
+          "dpr": 1.75,
+          "gpu": null,
+          "longTasks": {
+            "count": 2,
+            "totalMs": 613,
+            "maxMs": 548
+          },
+          "commits": {
+            "1": 7,
+            "2": 4
+          },
+          "pin": {
+            "clicks": 0,
+            "framesToHighlight": []
+          },
+          "extra": null
+        }
+      },
+      "errors": [
+        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+      ]
+    },
+    {
+      "cold": {
+        "wallMs": 5070,
+        "firstFrame": 1058,
+        "firstModel": 2432,
+        "modelIn": 4376,
+        "notLookBusy": 4580,
+        "bytes": 14757415,
+        "entryJsBytes": 510098,
+        "gpuTimer": false,
+        "dpr": 1.75
+      },
+      "paths": {
+        "1": {
+          "name": "Idle",
+          "ms": 8073,
+          "vsyncs": 415,
+          "drawn": 415,
+          "dt": {
+            "p50": 16.9,
+            "p95": 25.7,
+            "p99": 28.1,
+            "max": 124.5,
+            "over25": 48,
+            "over50": 2
+          },
+          "drawnDt": {
+            "p50": 18.9,
+            "p95": 21.1,
+            "p99": 36.3,
+            "max": 125.2,
+            "over25": 6,
+            "over33": 5,
+            "over50": 2
+          },
+          "cpu": {
+            "p50": 1.8,
+            "p95": 3.6,
+            "max": 5.6
+          },
+          "calls": {
+            "avg": 55,
+            "max": 55
+          },
+          "triangles": {
+            "avg": 2409463,
+            "max": 2409463
+          },
+          "memory": {
+            "geometries": 63,
+            "textures": 38,
+            "jsHeapMB": 211
+          },
+          "dpr": 1.5625,
+          "gpu": null,
+          "longTasks": {
+            "count": 0,
+            "totalMs": 0,
+            "maxMs": 0
+          },
+          "commits": {
+            "1": 0,
+            "2": 0
+          },
+          "pin": {
+            "clicks": 0,
+            "framesToHighlight": []
+          },
+          "extra": null
+        },
+        "2": {
+          "name": "360° orbit",
+          "ms": 8160,
+          "vsyncs": 422,
+          "drawn": 422,
+          "dt": {
+            "p50": 17,
+            "p95": 25.6,
+            "p99": 26,
+            "max": 83.7,
+            "over25": 53,
+            "over50": 2
+          },
+          "drawnDt": {
+            "p50": 19.1,
+            "p95": 21.7,
+            "p99": 26,
+            "max": 88,
+            "over25": 5,
+            "over33": 3,
+            "over50": 2
+          },
+          "cpu": {
+            "p50": 3,
+            "p95": 4.7,
+            "max": 6.8
+          },
+          "calls": {
+            "avg": 59,
+            "max": 106
+          },
+          "triangles": {
+            "avg": 2589091,
+            "max": 5023366
+          },
+          "memory": {
+            "geometries": 63,
+            "textures": 38,
+            "jsHeapMB": 224
+          },
+          "dpr": 1.5625,
+          "gpu": null,
+          "longTasks": {
+            "count": 1,
+            "totalMs": 72,
+            "maxMs": 72
+          },
+          "commits": {
+            "1": 0,
+            "2": 0
+          },
+          "pin": {
+            "clicks": 1,
+            "framesToHighlight": []
+          },
+          "extra": null
+        },
+        "3": {
+          "name": "Zoom fit → 8 on City Hall",
+          "ms": 26871,
+          "vsyncs": 1301,
+          "drawn": 1301,
+          "dt": {
+            "p50": 17.3,
+            "p95": 25.8,
+            "p99": 40.9,
+            "max": 241.3,
+            "over25": 254,
+            "over50": 6
+          },
+          "drawnDt": {
+            "p50": 20.2,
+            "p95": 25,
+            "p99": 36.8,
+            "max": 248.2,
+            "over25": 64,
+            "over33": 14,
+            "over50": 8
+          },
+          "cpu": {
+            "p50": 2.7,
+            "p95": 5.4,
+            "max": 135.9
+          },
+          "calls": {
+            "avg": 80,
+            "max": 106
+          },
+          "triangles": {
+            "avg": 3095297,
+            "max": 6537040
+          },
+          "memory": {
+            "geometries": 63,
+            "textures": 42,
+            "jsHeapMB": 197
+          },
+          "dpr": 1.5625,
+          "gpu": null,
+          "longTasks": {
+            "count": 4,
+            "totalMs": 449,
+            "maxMs": 246
+          },
+          "commits": {
+            "1": 1,
+            "2": 2
+          },
+          "pin": {
+            "clicks": 0,
+            "framesToHighlight": []
+          },
+          "extra": {
+            "cityHall": {
+              "i": 793,
+              "name": "City Hall",
+              "x": 442.20310741011065,
+              "y": 520.7803175705227,
+              "z": -0.5383970435428811
+            },
+            "zoomFrom": 0.5692307692307693,
+            "zoomTo": 7.964243018708987
+          }
+        },
+        "4": {
+          "name": "Close-up pan",
+          "ms": 8184,
+          "vsyncs": 440,
+          "drawn": 440,
+          "dt": {
+            "p50": 16.8,
+            "p95": 25.4,
+            "p99": 25.9,
+            "max": 83.4,
+            "over25": 40,
+            "over50": 1
+          },
+          "drawnDt": {
+            "p50": 18.4,
+            "p95": 21.2,
+            "p99": 23.1,
+            "max": 85.9,
+            "over25": 2,
+            "over33": 2,
+            "over50": 1
+          },
+          "cpu": {
+            "p50": 2.4,
+            "p95": 4.2,
+            "max": 6.1
+          },
+          "calls": {
+            "avg": 57,
+            "max": 80
+          },
+          "triangles": {
+            "avg": 2496964,
+            "max": 3629488
+          },
+          "memory": {
+            "geometries": 63,
+            "textures": 42,
+            "jsHeapMB": 199
+          },
+          "dpr": 1.5625,
+          "gpu": null,
+          "longTasks": {
+            "count": 1,
+            "totalMs": 78,
+            "maxMs": 78
+          },
+          "commits": {
+            "1": 2,
+            "2": 0
+          },
+          "pin": {
+            "clicks": 1,
+            "framesToHighlight": []
+          },
+          "extra": null
+        },
+        "5": {
+          "name": "Pointer sweep (hover)",
+          "ms": 8106,
+          "vsyncs": 397,
+          "drawn": 397,
+          "dt": {
+            "p50": 9.2,
+            "p95": 58.2,
+            "p99": 75.3,
+            "max": 99.7,
+            "over25": 110,
+            "over50": 32
+          },
+          "drawnDt": {
+            "p50": 9.1,
+            "p95": 60.7,
+            "p99": 76.7,
+            "max": 105.4,
+            "over25": 91,
+            "over33": 84,
+            "over50": 41
+          },
+          "cpu": {
+            "p50": 1.7,
+            "p95": 3.3,
+            "max": 9.3
+          },
+          "calls": {
+            "avg": 56,
+            "max": 58
+          },
+          "triangles": {
+            "avg": 2818577,
+            "max": 3405894
+          },
+          "memory": {
+            "geometries": 63,
+            "textures": 42,
+            "jsHeapMB": 199
+          },
+          "dpr": 1.5625,
+          "gpu": null,
+          "longTasks": {
+            "count": 38,
+            "totalMs": 2424,
+            "maxMs": 105
+          },
+          "commits": {
+            "1": 138,
+            "2": 0
+          },
+          "pin": {
+            "clicks": 0,
+            "framesToHighlight": []
+          },
+          "extra": null
+        },
+        "6": {
+          "name": "Ten pins",
+          "ms": 10365,
+          "vsyncs": 481,
+          "drawn": 481,
+          "dt": {
+            "p50": 17,
+            "p95": 49.1,
+            "p99": 99,
+            "max": 266.8,
+            "over25": 83,
+            "over50": 21
+          },
+          "drawnDt": {
+            "p50": 19.3,
+            "p95": 54.2,
+            "p99": 97.5,
+            "max": 233.7,
+            "over25": 37,
+            "over33": 29,
+            "over50": 26
+          },
+          "cpu": {
+            "p50": 1.9,
+            "p95": 4.2,
+            "max": 61.1
+          },
+          "calls": {
+            "avg": 58,
+            "max": 64
+          },
+          "triangles": {
+            "avg": 2584846,
+            "max": 4533311
+          },
+          "memory": {
+            "geometries": 63,
+            "textures": 42,
+            "jsHeapMB": 206
+          },
+          "dpr": 1.5625,
+          "gpu": null,
+          "longTasks": {
+            "count": 22,
+            "totalMs": 1710,
+            "maxMs": 212
+          },
+          "commits": {
+            "1": 48,
+            "2": 10
+          },
+          "pin": {
+            "clicks": 10,
+            "framesToHighlight": [
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1
+            ]
+          },
+          "extra": {
+            "buildings": [
+              "Comcast Innovation and Technology Center",
+              "Comcast Center",
+              "One Liberty Place",
+              "Two Liberty Place",
+              "Three Logan Square",
+              "The Laurel",
+              "The Shops at Liberty Place",
+              "W Hotel & Element by Westin Philadelphia",
+              "Two Commerce Square",
+              "City Hall"
+            ]
+          }
+        },
+        "7": {
+          "name": "Explode 0→1→0",
+          "ms": 9898,
+          "vsyncs": 407,
+          "drawn": 407,
+          "dt": {
+            "p50": 24.3,
+            "p95": 25.9,
+            "p99": 42.1,
+            "max": 1024.8,
+            "over25": 104,
+            "over50": 4
+          },
+          "drawnDt": {
+            "p50": 21.6,
+            "p95": 24.7,
+            "p99": 37.3,
+            "max": 128.8,
+            "over25": 14,
+            "over33": 7,
+            "over50": 3
+          },
+          "cpu": {
+            "p50": 2.8,
+            "p95": 5.5,
+            "max": 126.3
+          },
+          "calls": {
+            "avg": 100,
+            "max": 110
+          },
+          "triangles": {
+            "avg": 4319382,
+            "max": 5122418
+          },
+          "memory": {
+            "geometries": 75,
+            "textures": 43,
+            "jsHeapMB": 201
+          },
+          "dpr": 1.375,
+          "gpu": null,
+          "longTasks": {
+            "count": 2,
+            "totalMs": 216,
+            "maxMs": 128
+          },
+          "commits": {
+            "1": 333,
+            "2": 1
+          },
+          "pin": {
+            "clicks": 0,
+            "framesToHighlight": []
+          },
+          "extra": null
+        },
+        "8": {
+          "name": "Sun tool Play",
+          "ms": 8078,
+          "vsyncs": 570,
+          "drawn": 570,
+          "dt": {
+            "p50": 9.1,
+            "p95": 41.8,
+            "p99": 59,
+            "max": 225.7,
+            "over25": 38,
+            "over50": 15
+          },
+          "drawnDt": {
+            "p50": 11,
+            "p95": 44.3,
+            "p99": 59.4,
+            "max": 225.8,
+            "over25": 37,
+            "over33": 35,
+            "over50": 16
+          },
+          "cpu": {
+            "p50": 1.4,
+            "p95": 43.1,
+            "max": 223.4
+          },
+          "calls": {
+            "avg": 61,
+            "max": 131
+          },
+          "triangles": {
+            "avg": 2621822,
+            "max": 4114588
+          },
+          "memory": {
+            "geometries": 71,
+            "textures": 44,
+            "jsHeapMB": 206
+          },
+          "dpr": 1,
+          "gpu": null,
+          "longTasks": {
+            "count": 16,
+            "totalMs": 1095,
+            "maxMs": 225
+          },
+          "commits": {
+            "1": 240,
+            "2": 1
+          },
+          "pin": {
+            "clicks": 0,
+            "framesToHighlight": []
+          },
+          "extra": {
+            "started": true
+          }
+        },
+        "9": {
+          "name": "Look switch",
+          "ms": 8207,
+          "vsyncs": 402,
+          "drawn": 402,
+          "dt": {
+            "p50": 17.1,
+            "p95": 25.6,
+            "p99": 50.8,
+            "max": 292.5,
+            "over25": 65,
+            "over50": 5
+          },
+          "drawnDt": {
+            "p50": 20.5,
+            "p95": 24.4,
+            "p99": 45.2,
+            "max": 288.3,
+            "over25": 12,
+            "over33": 7,
+            "over50": 3
+          },
+          "cpu": {
+            "p50": 1.8,
+            "p95": 4.7,
+            "max": 68.1
+          },
+          "calls": {
+            "avg": 47,
+            "max": 106
+          },
+          "triangles": {
+            "avg": 2107662,
+            "max": 5023366
+          },
+          "memory": {
+            "geometries": 72,
+            "textures": 44,
+            "jsHeapMB": 201
+          },
+          "dpr": 1.75,
+          "gpu": null,
+          "longTasks": {
+            "count": 2,
+            "totalMs": 141,
+            "maxMs": 73
+          },
+          "commits": {
+            "1": 7,
+            "2": 4
+          },
+          "pin": {
+            "clicks": 0,
+            "framesToHighlight": []
+          },
+          "extra": null
+        }
+      },
+      "errors": []
+    },
+    {
+      "cold": {
+        "wallMs": 5137,
+        "firstFrame": 836,
+        "firstModel": 2618,
+        "modelIn": 4653,
+        "notLookBusy": 4687,
+        "bytes": 14757415,
+        "entryJsBytes": 510098,
+        "gpuTimer": false,
+        "dpr": 1.75
+      },
+      "paths": {
+        "1": {
+          "name": "Idle",
+          "ms": 8032,
+          "vsyncs": 424,
+          "drawn": 424,
+          "dt": {
+            "p50": 17,
+            "p95": 25.4,
+            "p99": 25.9,
+            "max": 29,
+            "over25": 48,
+            "over50": 0
+          },
+          "drawnDt": {
+            "p50": 19.1,
+            "p95": 21.1,
+            "p99": 21.9,
+            "max": 28.2,
+            "over25": 3,
+            "over33": 0,
+            "over50": 0
+          },
+          "cpu": {
+            "p50": 1.8,
+            "p95": 3.5,
+            "max": 4.6
+          },
+          "calls": {
+            "avg": 55,
+            "max": 55
+          },
+          "triangles": {
+            "avg": 2409463,
+            "max": 2409463
+          },
+          "memory": {
+            "geometries": 63,
+            "textures": 38,
+            "jsHeapMB": 198
+          },
+          "dpr": 1.5625,
+          "gpu": null,
+          "longTasks": {
+            "count": 0,
+            "totalMs": 0,
+            "maxMs": 0
+          },
+          "commits": {
+            "1": 0,
+            "2": 0
+          },
+          "pin": {
+            "clicks": 0,
+            "framesToHighlight": []
+          },
+          "extra": null
+        },
+        "2": {
+          "name": "360° orbit",
+          "ms": 8270,
+          "vsyncs": 419,
+          "drawn": 419,
+          "dt": {
+            "p50": 17,
+            "p95": 25.7,
+            "p99": 33.3,
+            "max": 74.9,
+            "over25": 67,
+            "over50": 3
+          },
+          "drawnDt": {
+            "p50": 19.3,
+            "p95": 23.1,
+            "p99": 35.1,
+            "max": 82.1,
+            "over25": 13,
+            "over33": 5,
+            "over50": 3
+          },
+          "cpu": {
+            "p50": 2.7,
+            "p95": 4.8,
+            "max": 28.2
+          },
+          "calls": {
+            "avg": 58,
+            "max": 106
+          },
+          "triangles": {
+            "avg": 2565424,
+            "max": 5023366
+          },
+          "memory": {
+            "geometries": 63,
+            "textures": 38,
+            "jsHeapMB": 209
+          },
+          "dpr": 1.5625,
+          "gpu": null,
+          "longTasks": {
+            "count": 1,
+            "totalMs": 72,
+            "maxMs": 72
+          },
+          "commits": {
+            "1": 0,
+            "2": 0
+          },
+          "pin": {
+            "clicks": 1,
+            "framesToHighlight": []
+          },
+          "extra": null
+        },
+        "3": {
+          "name": "Zoom fit → 8 on City Hall",
+          "ms": 26102,
+          "vsyncs": 1260,
+          "drawn": 1260,
+          "dt": {
+            "p50": 17.4,
+            "p95": 25.8,
+            "p99": 41.3,
+            "max": 233.5,
+            "over25": 248,
+            "over50": 8
+          },
+          "drawnDt": {
+            "p50": 20.2,
+            "p95": 24.8,
+            "p99": 38.2,
+            "max": 252.4,
+            "over25": 52,
+            "over33": 17,
+            "over50": 8
+          },
+          "cpu": {
+            "p50": 2.7,
+            "p95": 5.3,
+            "max": 99.8
+          },
+          "calls": {
+            "avg": 80,
+            "max": 106
+          },
+          "triangles": {
+            "avg": 3267933,
+            "max": 7567702
+          },
+          "memory": {
+            "geometries": 63,
+            "textures": 42,
+            "jsHeapMB": 195
+          },
+          "dpr": 1.5625,
+          "gpu": null,
+          "longTasks": {
+            "count": 4,
+            "totalMs": 516,
+            "maxMs": 232
+          },
+          "commits": {
+            "1": 1,
+            "2": 2
+          },
+          "pin": {
+            "clicks": 0,
+            "framesToHighlight": []
+          },
+          "extra": {
+            "cityHall": {
+              "i": 793,
+              "name": "City Hall",
+              "x": 442.20310548153554,
+              "y": 520.7803166729055,
+              "z": -0.5383970432675519
+            },
+            "zoomFrom": 0.5692307692307693,
+            "zoomTo": 7.950185839528106
+          }
+        },
+        "4": {
+          "name": "Close-up pan",
+          "ms": 8258,
+          "vsyncs": 448,
+          "drawn": 448,
+          "dt": {
+            "p50": 16.8,
+            "p95": 25.5,
+            "p99": 25.9,
+            "max": 70.3,
+            "over25": 49,
+            "over50": 1
+          },
+          "drawnDt": {
+            "p50": 18.3,
+            "p95": 21.1,
+            "p99": 22.5,
+            "max": 80.6,
+            "over25": 2,
+            "over33": 1,
+            "over50": 1
+          },
+          "cpu": {
+            "p50": 2.3,
+            "p95": 4.4,
+            "max": 11.4
+          },
+          "calls": {
+            "avg": 57,
+            "max": 80
+          },
+          "triangles": {
+            "avg": 2510514,
+            "max": 3628240
+          },
+          "memory": {
+            "geometries": 63,
+            "textures": 42,
+            "jsHeapMB": 197
+          },
+          "dpr": 1.5625,
+          "gpu": null,
+          "longTasks": {
+            "count": 1,
+            "totalMs": 74,
+            "maxMs": 74
+          },
+          "commits": {
+            "1": 2,
+            "2": 0
+          },
+          "pin": {
+            "clicks": 1,
+            "framesToHighlight": []
+          },
+          "extra": null
+        },
+        "5": {
+          "name": "Pointer sweep (hover)",
+          "ms": 8098,
+          "vsyncs": 390,
+          "drawn": 390,
+          "dt": {
+            "p50": 9.2,
+            "p95": 57.6,
+            "p99": 75.4,
+            "max": 174.6,
+            "over25": 112,
+            "over50": 30
+          },
+          "drawnDt": {
+            "p50": 9.2,
+            "p95": 59.5,
+            "p99": 76.8,
+            "max": 186.7,
+            "over25": 91,
+            "over33": 83,
+            "over50": 45
+          },
+          "cpu": {
+            "p50": 1.6,
+            "p95": 2.8,
+            "max": 9.4
+          },
+          "calls": {
+            "avg": 56,
+            "max": 58
+          },
+          "triangles": {
+            "avg": 2825920,
+            "max": 3405894
+          },
+          "memory": {
+            "geometries": 63,
+            "textures": 42,
+            "jsHeapMB": 196
+          },
+          "dpr": 1.5625,
+          "gpu": null,
+          "longTasks": {
+            "count": 43,
+            "totalMs": 2779,
+            "maxMs": 181
+          },
+          "commits": {
+            "1": 138,
+            "2": 0
+          },
+          "pin": {
+            "clicks": 0,
+            "framesToHighlight": []
+          },
+          "extra": null
+        },
+        "6": {
+          "name": "Ten pins",
+          "ms": 10307,
+          "vsyncs": 457,
+          "drawn": 457,
+          "dt": {
+            "p50": 17.2,
+            "p95": 50.1,
+            "p99": 91.8,
+            "max": 434.3,
+            "over25": 99,
+            "over50": 23
+          },
+          "drawnDt": {
+            "p50": 19.5,
+            "p95": 53.3,
+            "p99": 109.3,
+            "max": 250.9,
+            "over25": 43,
+            "over33": 34,
+            "over50": 25
+          },
+          "cpu": {
+            "p50": 1.9,
+            "p95": 4.8,
+            "max": 129.6
+          },
+          "calls": {
+            "avg": 58,
+            "max": 64
+          },
+          "triangles": {
+            "avg": 2589472,
+            "max": 4533311
+          },
+          "memory": {
+            "geometries": 63,
+            "textures": 42,
+            "jsHeapMB": 206
+          },
+          "dpr": 1.5625,
+          "gpu": null,
+          "longTasks": {
+            "count": 21,
+            "totalMs": 1819,
+            "maxMs": 247
+          },
+          "commits": {
+            "1": 47,
+            "2": 10
+          },
+          "pin": {
+            "clicks": 10,
+            "framesToHighlight": [
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1
+            ]
+          },
+          "extra": {
+            "buildings": [
+              "Comcast Innovation and Technology Center",
+              "Comcast Center",
+              "One Liberty Place",
+              "Two Liberty Place",
+              "Three Logan Square",
+              "The Laurel",
+              "The Shops at Liberty Place",
+              "W Hotel & Element by Westin Philadelphia",
+              "Two Commerce Square",
+              "City Hall"
+            ]
+          }
+        },
+        "7": {
+          "name": "Explode 0→1→0",
+          "ms": 9869,
+          "vsyncs": 471,
+          "drawn": 471,
+          "dt": {
+            "p50": 17.4,
+            "p95": 25.9,
+            "p99": 42.1,
+            "max": 142.6,
+            "over25": 102,
+            "over50": 4
+          },
+          "drawnDt": {
+            "p50": 20.1,
+            "p95": 25.1,
+            "p99": 48.6,
+            "max": 145.1,
+            "over25": 26,
+            "over33": 8,
+            "over50": 3
+          },
+          "cpu": {
+            "p50": 3,
+            "p95": 5.9,
+            "max": 141.7
+          },
+          "calls": {
+            "avg": 98,
+            "max": 110
+          },
+          "triangles": {
+            "avg": 4263445,
+            "max": 5122418
+          },
+          "memory": {
+            "geometries": 75,
+            "textures": 43,
+            "jsHeapMB": 195
+          },
+          "dpr": 1.375,
+          "gpu": null,
+          "longTasks": {
+            "count": 2,
+            "totalMs": 226,
+            "maxMs": 144
+          },
+          "commits": {
+            "1": 378,
+            "2": 1
+          },
+          "pin": {
+            "clicks": 0,
+            "framesToHighlight": []
+          },
+          "extra": null
+        },
+        "8": {
+          "name": "Sun tool Play",
+          "ms": 8071,
+          "vsyncs": 668,
+          "drawn": 668,
+          "dt": {
+            "p50": 8.6,
+            "p95": 32.7,
+            "p99": 46.9,
+            "max": 141.6,
+            "over25": 35,
+            "over50": 2
+          },
+          "drawnDt": {
+            "p50": 10.5,
+            "p95": 31.8,
+            "p99": 46.9,
+            "max": 151,
+            "over25": 39,
+            "over33": 28,
+            "over50": 3
+          },
+          "cpu": {
+            "p50": 1.4,
+            "p95": 10.7,
+            "max": 145.2
+          },
+          "calls": {
+            "avg": 61,
+            "max": 131
+          },
+          "triangles": {
+            "avg": 2641704,
+            "max": 4114588
+          },
+          "memory": {
+            "geometries": 71,
+            "textures": 44,
+            "jsHeapMB": 204
+          },
+          "dpr": 1,
+          "gpu": null,
+          "longTasks": {
+            "count": 2,
+            "totalMs": 199,
+            "maxMs": 149
+          },
+          "commits": {
+            "1": 303,
+            "2": 0
+          },
+          "pin": {
+            "clicks": 0,
+            "framesToHighlight": []
+          },
+          "extra": {
+            "started": true
+          }
+        },
+        "9": {
+          "name": "Look switch",
+          "ms": 8217,
+          "vsyncs": 404,
+          "drawn": 404,
+          "dt": {
+            "p50": 17,
+            "p95": 25.8,
+            "p99": 33.6,
+            "max": 208.2,
+            "over25": 70,
+            "over50": 4
+          },
+          "drawnDt": {
+            "p50": 20.3,
+            "p95": 23.9,
+            "p99": 59.4,
+            "max": 216.6,
+            "over25": 12,
+            "over33": 5,
+            "over50": 5
+          },
+          "cpu": {
+            "p50": 1.7,
+            "p95": 3.8,
+            "max": 118.4
+          },
+          "calls": {
+            "avg": 47,
+            "max": 106
+          },
+          "triangles": {
+            "avg": 2105745,
+            "max": 5023366
+          },
+          "memory": {
+            "geometries": 72,
+            "textures": 44,
+            "jsHeapMB": 209
+          },
+          "dpr": 1.75,
+          "gpu": null,
+          "longTasks": {
+            "count": 2,
+            "totalMs": 192,
+            "maxMs": 124
+          },
+          "commits": {
+            "1": 7,
+            "2": 4
+          },
+          "pin": {
+            "clicks": 0,
+            "framesToHighlight": []
+          },
+          "extra": null
+        }
+      },
+      "errors": []
+    }
+  ]
+}

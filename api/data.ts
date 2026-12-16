@@ -4,6 +4,7 @@
 //   /api/data/place?t=pa/philadelphia              a datasheet
 //   /api/data/search?q=Philadelphia, PA&limit=10   places by name
 //   /api/data/top?state=pa&limit=25                the largest towns
+//   /api/data/top?level=metro&limit=50             the largest metro areas
 //   /api/data/screen?c={"state":"pa","filters":[…],"rank":{"field":"…"}}
 //   /api/data/compare?p=pa/philadelphia,pa/pittsburgh,pa&base=pa&fields=a,b
 //   /api/data/series?t=pa/philadelphia&field=median_gross_rent
@@ -63,7 +64,7 @@ export async function route(name: string, q: URLSearchParams): Promise<unknown> 
     case 'search':
       return { results: await searchPlaces(data, q.get('q') ?? '', int(q.get('limit'), 10)) };
     case 'top':
-      return { results: await topPlaces(data, q.get('state') ?? undefined, int(q.get('limit'), 25)) };
+      return { results: await topPlaces(data, q.get('state') ?? undefined, int(q.get('limit'), 25), q.get('level') === 'metro' ? 'metro' : 'town') };
     case 'screen': {
       let c: ScreenCriteria;
       try {

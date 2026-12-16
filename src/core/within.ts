@@ -11,9 +11,10 @@ import { Data, num, refOf, valueOf } from './values.js';
 
 /** Which kinds of place can be ranked inside each kind of place, most useful first. */
 export const CHILD_LEVELS: Partial<Record<Level, Level[]>> = {
-  us: ['state'],
+  us: ['state', 'metro'],
   region: ['state'],
   state: ['county', 'town'],
+  metro: ['county', 'town', 'zip', 'tract'],
   county: ['town', 'zip', 'tract'],
   town: ['zip', 'tract'],
   zip: ['tract'],
@@ -23,6 +24,7 @@ export const PLURAL: Record<Level, string> = {
   us: 'nations',
   region: 'regions',
   state: 'states',
+  metro: 'metro areas',
   county: 'counties',
   town: 'cities and towns',
   zip: 'ZIP codes',
@@ -69,6 +71,11 @@ export interface WithinResult {
 
 const BASIS: Partial<Record<`${Level}>${Level}`, string>> = {
   'us>state': 'The 50 states, D.C. and Puerto Rico.',
+  'us>metro': 'Every metropolitan statistical area, as OMB delineated them in July 2023.',
+  'metro>county': 'The counties OMB lists in this metro area (July 2023 delineation).',
+  'metro>town': "Cities and towns whose center lies in one of the metro area's counties.",
+  'metro>zip': "ZIP codes with most of their land in one of the metro area's counties.",
+  'metro>tract': "Every census tract in the metro area's counties.",
   'region>state': 'The states of the region.',
   'state>county': 'Every county (or county equivalent) in the state.',
   'state>town': 'Every incorporated place, township and census-designated place in the state.',
@@ -88,6 +95,14 @@ async function children(data: Data, token: string, level: Level, row: Row, child
     return s ? s.rows.filter((r) => !keep || keep(r)).map((r) => ({ row: r, shard: s })) : [];
   };
   if (child === 'state') return whole('table/state', (r) => level === 'us' || r.p.includes(token));
+  if (child === 'metro') return whole('table/metro');
+  if (level === 'metro') {
+    // within/metro/<slug>: the metro's counties, towns, ZIPs and tracts, through its member counties.
+    const file = await data.within(token);
+    if (!file) throw new CoreError('no_data', 'This data release has no "within" file for this metro area.', 'Rebuild the release with pipeline/build_release.py.');
+    const hits = await Promise.all((file.within[token]?.[child] ?? []).map((t) => data.row(t)));
+    return hits.filter((h): h is { row: Row; shard: TableShard } => !!h);
+  }
   const st = stateOf(token, row);
   const fips = st ? stateFips(st) : undefined;
   if (!fips) return [];
@@ -109,7 +124,9 @@ export interface WithinOptions {
 
 export async function rankWithin(data: Data, token: string, opts: WithinOptions = {}): Promise<WithinResult> {
   const { row: prow, shard: pshard, level: plevel } = await rowOrThrow(data, token);
-  const options = CHILD_LEVELS[plevel] ?? [];
+  let options = CHILD_LEVELS[plevel] ?? [];
+  // A release built before the metro level has no metro table: don't offer an empty ranking.
+  if (options.includes('metro') && !(await data.table('table/metro'))) options = options.filter((l) => l !== 'metro');
   if (!options.length) throw new CoreError('bad_input', `A ${LEVEL_LABEL[plevel].toLowerCase()} has no smaller places in this data.`, 'Rank the tracts of its county instead.');
   const level = (opts.level && options.includes(opts.level as Level) ? opts.level : options[0]) as Level;
   if (opts.level && opts.level !== level) throw new CoreError('bad_input', `"${opts.level}" can't be ranked inside a ${LEVEL_LABEL[plevel].toLowerCase()}.`, `Use one of: ${options.join(', ')}.`);

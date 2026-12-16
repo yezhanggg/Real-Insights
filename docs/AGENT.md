@@ -25,11 +25,11 @@ The model works in a tool-calling loop, up to 5 rounds per question. There are t
 | `fly_to(lng, lat, zoom, pitch, bearing, name)` | Moves the camera |
 | `show_layers(ids)` | Sets which datasets are on (unknown ids are dropped) |
 | `drop_pins([{lng, lat, label}])` | Up to 8 labeled pins |
-| `show_place(place?, boundaries?)` | Opens a place's datasheet and Visions in the side panel, outlines it and flies there; `boundaries` switches the outlines (state, county, town, zip, tract or off). Only real place tokens are accepted |
+| `show_place(place?, boundaries?)` | Opens a place's datasheet and Visions in the side panel, outlines it and flies there; `boundaries` switches the outlines (state, metro, county, town, zip, tract or off). Only real place tokens are accepted |
 
 The reply comes back as `{ text, actions[], unverified[] }`. The page carries out the actions and shows each one as a small chip under the answer, such as "Moved the map to University City". Clicking a chip replays it.
 
-The box itself is ported from VisionPitts-Chat (see [DESIGN.md](DESIGN.md#ask-the-map-the-chat-box)). Typed text that reads like a place goes to the site's place data (picking a state, county, city, ZIP or tract opens its datasheet beside the map) and to the free Photon map search (addresses). Only questions reach the model, which saves tokens.
+The box itself is ported from VisionPitts-Chat (see [DESIGN.md](DESIGN.md#ask-the-map-the-chat-box)). Typed text that reads like a place goes to the site's place data (picking a state, metro area, county, city, ZIP or tract opens its datasheet beside the map) and to the free Photon map search (addresses). Only questions reach the model, which saves tokens.
 
 The function also tells the model where the reader is: the map center and zoom, and which datasets are on. So questions like "what am I looking at?" work.
 

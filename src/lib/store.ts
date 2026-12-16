@@ -35,7 +35,7 @@ export interface MapLook {
 }
 
 /** The boundary layer drawn on the map: which kind of shape, and whether the map is zoomed in enough to show it. */
-export type BoundaryLevel = 'state' | 'county' | 'town' | 'zip' | 'tract';
+export type BoundaryLevel = 'state' | 'metro' | 'county' | 'town' | 'zip' | 'tract';
 export interface BoundaryInfo {
   /** soon: no data release is published yet; no_tiles: a release without shapes; error: the shapes didn't load. */
   status: 'zoom' | 'loading' | 'ok' | 'error' | 'no_tiles' | 'soon';

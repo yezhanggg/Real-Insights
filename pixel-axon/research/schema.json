@@ -1,0 +1,575 @@
+{
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "schema",
+  "id",
+  "identity",
+  "names",
+  "space",
+  "floor_plans",
+  "price",
+  "dates",
+  "history",
+  "conflicts",
+  "not_found",
+  "people_named",
+  "summary",
+  "budget"
+ ],
+ "properties": {
+  "schema": {
+   "const": "clm.dossier.v1"
+  },
+  "id": {
+   "type": "string"
+  },
+  "identity": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "matched_by",
+    "note",
+    "src"
+   ],
+   "properties": {
+    "matched_by": {
+     "enum": [
+      "address",
+      "name_and_block",
+      "coordinates",
+      "uncertain"
+     ]
+    },
+    "note": {
+     "type": "string"
+    },
+    "src": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/Src"
+     }
+    }
+   }
+  },
+  "names": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "name",
+     "kind",
+     "from_year",
+     "to_year",
+     "src"
+    ],
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "kind": {
+      "enum": [
+       "current",
+       "former",
+       "original",
+       "popular"
+      ]
+     },
+     "from_year": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "to_year": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "src": {
+      "$ref": "#/$defs/Src"
+     }
+    }
+   }
+  },
+  "space": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "gfa",
+    "rentable_area",
+    "floors_above",
+    "floors_below",
+    "units",
+    "hotel_keys",
+    "parking_spaces",
+    "typical_plate",
+    "floor_to_floor",
+    "use_mix"
+   ],
+   "properties": {
+    "gfa": {
+     "$ref": "#/$defs/Num"
+    },
+    "rentable_area": {
+     "$ref": "#/$defs/Num"
+    },
+    "floors_above": {
+     "$ref": "#/$defs/Num"
+    },
+    "floors_below": {
+     "$ref": "#/$defs/Num"
+    },
+    "units": {
+     "$ref": "#/$defs/Num"
+    },
+    "hotel_keys": {
+     "$ref": "#/$defs/Num"
+    },
+    "parking_spaces": {
+     "$ref": "#/$defs/Num"
+    },
+    "typical_plate": {
+     "$ref": "#/$defs/Num"
+    },
+    "floor_to_floor": {
+     "$ref": "#/$defs/Num"
+    },
+    "use_mix": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "use",
+       "floors",
+       "area",
+       "src"
+      ],
+      "properties": {
+       "use": {
+        "enum": [
+         "office",
+         "residential",
+         "hotel",
+         "retail",
+         "parking",
+         "institutional",
+         "civic",
+         "religious",
+         "industrial",
+         "mechanical",
+         "other"
+        ]
+       },
+       "floors": {
+        "type": "string"
+       },
+       "area": {
+        "$ref": "#/$defs/Num"
+       },
+       "src": {
+        "$ref": "#/$defs/Src"
+       }
+      }
+     }
+    }
+   }
+  },
+  "floor_plans": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "url",
+     "publisher",
+     "floors_shown",
+     "kind",
+     "rights",
+     "accessed",
+     "note"
+    ],
+    "properties": {
+     "url": {
+      "type": "string",
+      "pattern": "^https?://"
+     },
+     "publisher": {
+      "type": "string"
+     },
+     "floors_shown": {
+      "type": "string"
+     },
+     "kind": {
+      "enum": [
+       "measured_drawing",
+       "nomination_figure",
+       "leasing_plan",
+       "archive_scan"
+      ]
+     },
+     "rights": {
+      "enum": [
+       "public_domain",
+       "publisher_copyright",
+       "unknown"
+      ]
+     },
+     "accessed": {
+      "type": "string"
+     },
+     "note": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  "price": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "construction_cost",
+    "sales",
+    "asking_rent"
+   ],
+   "properties": {
+    "construction_cost": {
+     "$ref": "#/$defs/Num"
+    },
+    "sales": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "date",
+       "price",
+       "scope",
+       "src"
+      ],
+      "properties": {
+       "date": {
+        "type": "string"
+       },
+       "price": {
+        "$ref": "#/$defs/Num"
+       },
+       "scope": {
+        "enum": [
+         "whole_building",
+         "portfolio",
+         "interest"
+        ]
+       },
+       "src": {
+        "$ref": "#/$defs/Src"
+       }
+      }
+     }
+    },
+    "asking_rent": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "what",
+       "rent",
+       "src"
+      ],
+      "properties": {
+       "what": {
+        "type": "string"
+       },
+       "rent": {
+        "$ref": "#/$defs/Num"
+       },
+       "src": {
+        "$ref": "#/$defs/Src"
+       }
+      }
+     }
+    }
+   }
+  },
+  "dates": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "construction_start",
+    "completed",
+    "opened",
+    "renovations"
+   ],
+   "properties": {
+    "construction_start": {
+     "$ref": "#/$defs/Num"
+    },
+    "completed": {
+     "$ref": "#/$defs/Num"
+    },
+    "opened": {
+     "$ref": "#/$defs/Num"
+    },
+    "renovations": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "year",
+       "what",
+       "src"
+      ],
+      "properties": {
+       "year": {
+        "type": "integer"
+       },
+       "what": {
+        "type": "string"
+       },
+       "src": {
+        "$ref": "#/$defs/Src"
+       }
+      }
+     }
+    }
+   }
+  },
+  "history": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "year",
+     "year_end",
+     "text",
+     "kind",
+     "src"
+    ],
+    "properties": {
+     "year": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "year_end": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "text": {
+      "type": "string",
+      "maxLength": 400
+     },
+     "kind": {
+      "enum": [
+       "origin",
+       "construction",
+       "alteration",
+       "use_change",
+       "designation",
+       "event",
+       "predecessor"
+      ]
+     },
+     "src": {
+      "type": "array",
+      "items": {
+       "$ref": "#/$defs/Src"
+      }
+     }
+    }
+   }
+  },
+  "conflicts": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "field",
+     "ours",
+     "ours_source",
+     "web",
+     "src"
+    ],
+    "properties": {
+     "field": {
+      "type": "string"
+     },
+     "ours": {
+      "type": "string"
+     },
+     "ours_source": {
+      "type": "string"
+     },
+     "web": {
+      "type": "string"
+     },
+     "src": {
+      "$ref": "#/$defs/Src"
+     }
+    }
+   }
+  },
+  "not_found": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "topic",
+     "reason"
+    ],
+    "properties": {
+     "topic": {
+      "enum": [
+       "names",
+       "history",
+       "space",
+       "floor_plans",
+       "price",
+       "dates"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  "people_named": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "name",
+     "role",
+     "basis"
+    ],
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "role": {
+      "enum": [
+       "architect",
+       "engineer",
+       "builder",
+       "historic_figure"
+      ]
+     },
+     "basis": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  "summary": {
+   "type": "string",
+   "maxLength": 800
+  },
+  "budget": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "searches",
+    "fetches"
+   ],
+   "properties": {
+    "searches": {
+     "type": "integer"
+    },
+    "fetches": {
+     "type": "integer"
+    }
+   }
+  }
+ },
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$defs": {
+  "Src": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "url",
+    "publisher",
+    "accessed",
+    "quote",
+    "confidence"
+   ],
+   "properties": {
+    "url": {
+     "type": "string",
+     "pattern": "^https?://"
+    },
+    "publisher": {
+     "type": "string"
+    },
+    "accessed": {
+     "type": "string",
+     "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "quote": {
+     "type": "string",
+     "maxLength": 200
+    },
+    "confidence": {
+     "enum": [
+      "high",
+      "medium",
+      "low"
+     ]
+    }
+   }
+  },
+  "Num": {
+   "type": [
+    "object",
+    "null"
+   ],
+   "additionalProperties": false,
+   "required": [
+    "value",
+    "unit",
+    "as_of",
+    "src"
+   ],
+   "properties": {
+    "value": {
+     "type": "number"
+    },
+    "unit": {
+     "enum": [
+      "sqft",
+      "m2",
+      "ft",
+      "m",
+      "count",
+      "usd",
+      "usd_per_month",
+      "usd_per_sqft_year",
+      "year"
+     ]
+    },
+    "as_of": {
+     "type": [
+      "integer",
+      "null"
+     ]
+    },
+    "src": {
+     "$ref": "#/$defs/Src"
+    }
+   }
+  }
+ }
+}

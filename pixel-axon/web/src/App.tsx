@@ -6,18 +6,21 @@ import { dissolveTo, frames, tweenTo } from "./motion";
 import { openOnce, Scene } from "./scene/Scene";
 import { Labels } from "./scene/Stack";
 import { type Look, type Mode, prefersReducedMotion, useStore } from "./state";
-import { RealCard, RealStage } from "./ui/RealStage";
-import { ToolsCard } from "./ui/tools/ToolsCard";
+import { RealStage } from "./ui/RealStage";
 import { About } from "./ui/About";
-import { ModeSwitch, ModelLabels, PinCard } from "./ui/ModelPanel";
-import { Panel, SiteSwitch, TitleCard, useVoxelCount } from "./ui/Panel";
+import { ModelLabels } from "./ui/ModelPanel";
+import { TitleCard, useVoxelCount } from "./ui/Panel";
+import { Controls } from "./ui/shell/Controls";
+import { Shell } from "./ui/shell/Shell";
 
 function Tooltip() {
   const hover = useStore((s) => s.hover);
+  const pad = useStore((s) => s.stagePad);
   if (!hover) return null;
-  // keep it inside the drawing: flip to the pointer's left (or above it) near the right (or bottom) edge
+  // keep it inside the open part of the drawing: flip to the pointer's left (or above it) near the right panel (or
+  // the bottom sheet)
   const stage = document.querySelector(".stage");
-  const flip = stage ? `${hover.x > stage.clientWidth - 290 ? " flip-x" : ""}${hover.y > stage.clientHeight - 170 ? " flip-y" : ""}` : "";
+  const flip = stage ? `${hover.x > stage.clientWidth - pad.right - 290 ? " flip-x" : ""}${hover.y > stage.clientHeight - pad.bottom - 170 ? " flip-y" : ""}` : "";
   if (hover.head)
     return (
       <div className={"tip tip-b" + flip} style={{ left: hover.x, top: hover.y }}>
@@ -272,6 +275,15 @@ export function App() {
     });
   }, [model]);
 
+  // a link to a building (?b=<id>, the details panel's Link) pins it once the model is in
+  useEffect(() => {
+    if (!model) return;
+    const id = new URLSearchParams(location.search).get("b");
+    if (!id) return;
+    const i = model.buildings.findIndex((b) => b.id === id);
+    if (i >= 0) useStore.getState().set({ pinned: i });
+  }, [model]);
+
   // the tab title follows the place
   useEffect(() => {
     if (data) document.title = `${PRODUCT} · ${data.site.name}${data.site.city ? `, ${data.site.city}` : ""} · Vision REAL`;
@@ -392,88 +404,98 @@ export function App() {
   const loadingModel = modelLoad != null && mode === "model";
   const place = site ? `${site.name}${site.city ? `, ${site.city}` : ""}` : "";
   return (
-    <div className="app">
-      <h1 className="sr-only">
-        {PRODUCT}, City Large Model{place ? `: ${place}` : ""}
-      </h1>
-      <main className="stage">
-        {data ? <Scene data={data} model={model} /> : null}
-        {data && <Labels data={data} />}
-        {model && <ModelLabels info={model.ref.info} />}
-        {poster && mode === "model" && <Poster src={poster} on={posterOn} />}
-        {modelOn && <RealStage model={modelRef!} buildings={model?.buildings ?? null} />}
-        {!data && (
-          <div className="loading" role="status">
-            {error ? (
-              <p>
-                Could not load {site?.name ?? "the city"}: {error}
-              </p>
-            ) : (
-              <>
-                <div className="load-bar">
-                  <div style={{ width: `${Math.min(100, (got / total) * 100)}%` }} />
-                </div>
+    <Shell
+      heading={
+        <h1 className="sr-only">
+          {PRODUCT}, City Large Model{place ? `: ${place}` : ""}
+        </h1>
+      }
+      brand={<Wordmark />}
+      modelRef={modelOn ? modelRef : null}
+      buildings={modelOn ? (model?.buildings ?? null) : null}
+      stage={
+        <>
+          {data ? <Scene data={data} model={model} /> : null}
+          {data && <Labels data={data} />}
+          {model && <ModelLabels info={model.ref.info} />}
+          {poster && mode === "model" && <Poster src={poster} on={posterOn} />}
+          {modelOn && <RealStage model={modelRef!} buildings={model?.buildings ?? null} />}
+          {!data && (
+            <div className="loading" role="status">
+              {error ? (
                 <p>
-                  Loading {site?.name ?? "the city"}
-                  {total > 1 ? ` · ${(got / 1e6).toFixed(1)} of ${(total / 1e6).toFixed(1)} MB` : "…"}
+                  Could not load {site?.name ?? "the city"}: {error}
                 </p>
+              ) : (
+                <>
+                  <div className="load-bar">
+                    <div style={{ width: `${Math.min(100, (got / total) * 100)}%` }} />
+                  </div>
+                  <p>
+                    Loading {site?.name ?? "the city"}
+                    {total > 1 ? ` · ${(got / 1e6).toFixed(1)} of ${(total / 1e6).toFixed(1)} MB` : "…"}
+                  </p>
+                </>
+              )}
+            </div>
+          )}
+          <div className={"switching" + (pending || loadingModel || voxLoad != null ? " on" : "")} role="status" aria-live="polite">
+            {pending ? (
+              <>
+                <span className="ring" style={{ ["--p" as string]: `${Math.round(switchProgress * 100)}%` }} />
+                {switchProgress >= 1 ? pending.name : `Loading ${pending.name}`}
               </>
-            )}
+            ) : loadingModel ? (
+              <>
+                <span className="ring" style={{ ["--p" as string]: `${Math.round(modelLoad! * 100)}%` }} />
+                Loading the 3D model · {Math.round(modelLoad! * 100)}%
+              </>
+            ) : voxLoad != null ? (
+              <>
+                <span className="ring" style={{ ["--p" as string]: `${Math.round(voxLoad * 100)}%` }} />
+                Loading the voxels · {Math.round(voxLoad * 100)}%
+              </>
+            ) : null}
           </div>
-        )}
-        <div className={"switching" + (pending || loadingModel || voxLoad != null ? " on" : "")} role="status" aria-live="polite">
-          {pending ? (
-            <>
-              <span className="ring" style={{ ["--p" as string]: `${Math.round(switchProgress * 100)}%` }} />
-              {switchProgress >= 1 ? pending.name : `Loading ${pending.name}`}
-            </>
-          ) : loadingModel ? (
-            <>
-              <span className="ring" style={{ ["--p" as string]: `${Math.round(modelLoad! * 100)}%` }} />
-              Loading the 3D model · {Math.round(modelLoad! * 100)}%
-            </>
-          ) : voxLoad != null ? (
-            <>
-              <span className="ring" style={{ ["--p" as string]: `${Math.round(voxLoad * 100)}%` }} />
-              Loading the voxels · {Math.round(voxLoad * 100)}%
-            </>
-          ) : null}
-        </div>
-        {notice && (
-          <div className="notice" role="alert">
-            {notice}
+          {notice && (
+            <div className="notice" role="alert">
+              {notice}
+            </div>
+          )}
+          <Tooltip />
+        </>
+      }
+      controls={
+        data ? (
+          <Controls
+            data={data}
+            sites={shownSites(sites, data.site.id)}
+            siteValue={pending?.id ?? data.site.id}
+            siteBusy={!!pending}
+            onSite={switchSite}
+            onPeekSite={peek}
+            modelRef={modelRef}
+            modelOn={modelOn}
+            modelLoaded={!!model}
+            stats={model?.stats ?? null}
+            mode={voxLoad != null ? "voxels" : mode}
+            modeBusy={loadingModel || voxLoad != null}
+            onMode={switchMode}
+            onPeekMode={peekMode}
+            onAbout={() => setAbout(true)}
+          />
+        ) : (
+          <div className="skel" role="status" aria-label="Loading the controls">
+            <span />
+            <span />
+            <span />
           </div>
-        )}
-        <Tooltip />
-        {model && <PinCard buildings={model.buildings} />}
-        <a className="back" href="/">
-          <svg viewBox="0 0 20 20" aria-hidden="true">
-            <path d="M12.5 4.5 7 10l5.5 5.5" />
-          </svg>
-          Back
-        </a>
-      </main>
-      <aside className="side" aria-label="Controls">
-        <Wordmark />
-        {data && (
-          <div className="controls">
-            <SiteSwitch sites={shownSites(sites, data.site.id)} value={pending?.id ?? data.site.id} busy={!!pending} onChange={switchSite} onPeek={peek} />
-            {modelRef && (
-              <ModeSwitch value={voxLoad != null ? "voxels" : mode} busy={loadingModel || voxLoad != null} onChange={switchMode} onPeek={peekMode} />
-            )}
-            {modelOn && <RealCard model={modelRef!} hold={!model} />}
-            <Panel
-              data={data}
-              model={modelOn ? { info: modelRef!.info, stats: model?.stats ?? null } : null}
-              onAbout={() => setAbout(true)}
-              tools={modelOn ? <ToolsCard info={modelRef!.info} /> : null}
-            />
-          </div>
-        )}
-        {data && <TitleCard data={data} count={count} />}
-      </aside>
+        )
+      }
+      foot={data && <TitleCard data={data} count={count} />}
+    >
       {data && about && <About data={data} model={modelRef} initial={modelOn ? "model" : "pixels"} onClose={() => setAbout(false)} />}
-    </div>
+    </Shell>
   );
 }
 

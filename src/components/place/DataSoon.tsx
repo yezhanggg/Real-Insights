@@ -20,6 +20,7 @@ export function tokenName(token: string): string {
     return `Tract ${c.slice(0, 4).replace(/^0+(?=\d)/, '')}${c.slice(4) === '00' ? '' : `.${c.slice(4)}`}`;
   }
   if (t.startsWith('county/')) return 'This county';
+  if (t.startsWith('metro/')) return `${t.slice(6).replace(/-/g, ' ').replace(/\b[a-z]/g, (c) => c.toUpperCase())} metro area`;
   if (t.startsWith('region/')) return `The ${t.slice(7).replace(/^./, (c) => c.toUpperCase())}`;
   const m = t.match(/^([a-z]{2})\/(.+)$/);
   if (m) return `${m[2].replace(/-/g, ' ').replace(/\b[a-z]/g, (c) => c.toUpperCase())}, ${m[1].toUpperCase()}`;

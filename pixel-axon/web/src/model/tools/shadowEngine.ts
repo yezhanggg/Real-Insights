@@ -20,6 +20,10 @@
 // The steps are spread over frames (a few each frame) so the viewer keeps moving; progress goes to useSunJobs.
 // Point questions (is this spot in the sun now; the value of a map at a spot) go through the same queue and come
 // back as promises, read with readRenderTargetPixelsAsync so the GPU never stalls the page.
+//
+// Scenario (knock down and rebuild, edit/): setScenario() swaps in the buildings without the ones taken down, plus the
+// proposal massings. Maps are then made for the scenario; a day asked for with `base` is made for the model as built
+// (key + "|base"), so the edit tool can show the difference.
 import * as THREE from "three";
 import type { LoadedModel } from "../load";
 import { BARE_TRANSMIT, type Canopy, canopyMesh, loadCanopy, type TreeMode, treeMode } from "./canopy";
@@ -50,6 +54,7 @@ export type HoursJob = {
   sunset: number;
   done: number; // steps added so far
   rt: THREE.WebGLRenderTarget; // R: sunlit steps (fractional)
+  base: boolean; // made for the model as built, whatever the scenario (edit/)
   ready: boolean;
   view: boolean; // only a tool's view asked for it (nothing awaits it): a newer view may drop it before it starts
   promise: Promise<HoursJob>;
@@ -221,6 +226,11 @@ export class ShadowEngine {
   private heightMats: THREE.ShaderMaterial[] = [];
   private depthMat = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
   private heightRT: THREE.WebGLRenderTarget | null = null;
+  private heightBaseRT: THREE.WebGLRenderTarget | null = null; // as built, while a scenario is set
+  private baseMeshes: THREE.Mesh[] = []; // the buildings as built
+  private scenMeshes: THREE.Mesh[] = []; // the scenario's buildings (edit/): without the ones taken down, plus proposals
+  private scenKey = ""; // "" = as built
+  private shownScene: "base" | "scen" = "base";
   private sunRT: THREE.WebGLRenderTarget;
   private canopyRT: THREE.WebGLRenderTarget;
   private sunCam = new THREE.OrthographicCamera();
@@ -271,6 +281,7 @@ export class ShadowEngine {
       m.frustumCulled = false;
       m.matrixAutoUpdate = false;
       m.userData.cls = cls;
+      if (cls === CLASS.building) this.baseMeshes.push(m);
       if (cls == null) {
         this.canopyScene.add(m);
         this.fallbackTrees.push(m);
@@ -424,9 +435,12 @@ export class ShadowEngine {
     gl.setClearColor(this.clear, alpha);
   }
 
-  /** The top surface (step 1), drawn the first time it is needed (trees are in their own scene, never in it). */
-  height(): THREE.WebGLRenderTarget {
-    if (this.heightRT) return this.heightRT;
+  /** The top surface (step 1), drawn the first time it is needed (trees are in their own scene, never in it). base:
+   *  the model as built while a scenario is set (edit/). */
+  height(base = false): THREE.WebGLRenderTarget {
+    if (!this.scenKey) base = false;
+    const have = base ? this.heightBaseRT : this.heightRT;
+    if (have) return have;
     const rt = new THREE.WebGLRenderTarget(GRID, GRID, { type: THREE.FloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true });
     rt.texture.generateMipmaps = false;
     const S = this.size;
@@ -436,17 +450,21 @@ export class ShadowEngine {
     cam.lookAt(0, 0, 0);
     cam.updateMatrixWorld();
     this.scene.overrideMaterial = null;
+    this.useScene(base);
     this.draw(rt, this.scene, cam, true);
-    this.heightRT = rt;
+    if (base) this.heightBaseRT = rt;
+    else this.heightRT = rt;
     return rt;
   }
 
   /** Aim the sun's camera down `dir` over the box and draw its depth maps: buildings and terrain, and the crowns in
    *  their own map when trees count. */
-  private sunDepth(dir: THREE.Vector3, trees: TreeMode) {
-    const key = `${dir.x.toFixed(6)},${dir.y.toFixed(6)},${dir.z.toFixed(6)},${trees}`;
+  private sunDepth(dir: THREE.Vector3, trees: TreeMode, base = false) {
+    if (!this.scenKey) base = false;
+    const d = `${base ? "b" : "s"}#${dir.x.toFixed(6)},${dir.y.toFixed(6)},${dir.z.toFixed(6)},`;
+    const key = `${d}${trees}`;
     if (key === this.sunAt) return;
-    const sameDir = this.sunAt.startsWith(`${dir.x.toFixed(6)},${dir.y.toFixed(6)},${dir.z.toFixed(6)},`);
+    const sameDir = this.sunAt.startsWith(d);
     this.sunAt = key;
     const S = this.size;
     const H = this.top;
@@ -480,6 +498,7 @@ export class ShadowEngine {
       cam.far = -z0 + 5;
       cam.updateProjectionMatrix();
       this.sunVP.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+      this.useScene(base);
       this.scene.overrideMaterial = this.depthMat;
       this.draw(this.sunRT, this.scene, cam, true);
       this.scene.overrideMaterial = null;
@@ -506,10 +525,11 @@ export class ShadowEngine {
 
   /** The hours-of-sun map for a day (cached; queued if new). urgent: run it before the others. trees: true = crowns
    *  in leaf, false = no trees (as before), or a TreeMode. */
-  hours(date: string, treesIn: boolean | TreeMode, urgent = false): HoursJob | null {
+  hours(date: string, treesIn: boolean | TreeMode, urgent = false, baseIn = false): HoursJob | null {
     if (!this.geo || this.disposed) return null;
     const trees = treeMode(treesIn);
-    const key = jobKey(date, trees);
+    const base = baseIn && !!this.scenKey;
+    const key = jobKey(date, trees) + (base ? "|base" : "");
     let job = this.jobs.get(key);
     if (!job) {
       const day = sunDay(date, this.geo);
@@ -526,7 +546,7 @@ export class ShadowEngine {
       rt.texture.generateMipmaps = false;
       let resolve!: (j: HoursJob) => void;
       const promise = new Promise<HoursJob>((r) => (resolve = r));
-      job = { key, date, trees, dirs, stepHours: dt / 60, dayLength: day.length, sunrise: day.sunrise, sunset: day.sunset, done: -1, rt, ready: false, view: urgent, promise, resolve, used: performance.now() };
+      job = { key, date, trees, dirs, stepHours: dt / 60, dayLength: day.length, sunrise: day.sunrise, sunset: day.sunset, done: -1, rt, base, ready: false, view: urgent, promise, resolve, used: performance.now() };
       this.jobs.set(key, job);
       this.order.push(key);
       this.evict();
@@ -569,8 +589,8 @@ export class ShadowEngine {
       return;
     }
     const dir = job.dirs[job.done];
-    this.sunDepth(dir, job.trees);
-    this.accum.uniforms.uHeight.value = this.height().texture;
+    this.sunDepth(dir, job.trees, job.base);
+    this.accum.uniforms.uHeight.value = this.height(job.base).texture;
     this.quad.material = this.accum;
     this.draw(job.rt, this.quadScene, this.quadCam, false);
     job.done++;
@@ -762,6 +782,121 @@ export class ShadowEngine {
     });
   }
 
+  // ---------------------------------------------------------------- the scenario (edit/: knock down and rebuild)
+
+  /** The scenario the maps are made for: buildings taken down (indices into buildings.json) and proposal massings
+   *  (meshes whose geometry is in model space). Nothing taken down and no extras: the model as built. Maps made for
+   *  the old scenario are dropped (those made as built are kept, under their "|base" keys). */
+  setScenario(s: { gone: number[]; extras: THREE.Mesh[] }) {
+    if (this.disposed) return;
+    const gone = [...new Set(s.gone)].sort((a, b) => a - b);
+    const key = gone.length || s.extras.length ? `${gone.join(",")}|${s.extras.map((m) => m.geometry.uuid).join(",")}` : "";
+    if (key === this.scenKey) return;
+    const was = this.scenKey;
+    for (const m of this.scenMeshes) {
+      this.scene.remove(m);
+      if (m.userData.own) m.geometry.dispose();
+    }
+    this.scenMeshes = [];
+    this.scenKey = key;
+    if (key) {
+      const out = new Set(gone);
+      for (const b of this.baseMeshes) {
+        const geo = withoutFeatures(b.geometry, out);
+        const m = new THREE.Mesh(geo, this.heightMats[CLASS.building]);
+        m.userData.own = geo !== b.geometry;
+        this.scenMeshes.push(m);
+      }
+      for (const e of s.extras) {
+        const m = new THREE.Mesh(e.geometry, this.heightMats[CLASS.building]);
+        e.geometry.computeBoundingBox();
+        this.top = Math.max(this.top, (e.geometry.boundingBox?.max.y ?? 0) + 5);
+        this.scenMeshes.push(m);
+      }
+      for (const m of this.scenMeshes) {
+        m.frustumCulled = false;
+        m.matrixAutoUpdate = false;
+        m.userData.cls = CLASS.building;
+        m.visible = false;
+        this.scene.add(m);
+      }
+    }
+    // the maps of the scenario that was: as built, they stay on as the base; else they go
+    for (const j of [...this.jobs.values()]) {
+      if (j.base) continue;
+      if (!was && key && j.ready) {
+        this.jobs.delete(j.key);
+        useSunJobs.getState().report(j.key, null);
+        j.key += "|base";
+        j.base = true;
+        this.jobs.set(j.key, j);
+        useSunJobs.getState().report(j.key, 1);
+        continue;
+      }
+      this.dropJob(j);
+    }
+    // back to as built: the base maps are the maps again
+    if (!key)
+      for (const j of [...this.jobs.values()]) {
+        if (!j.base) continue;
+        if (!j.ready) {
+          this.dropJob(j);
+          continue;
+        }
+        this.jobs.delete(j.key);
+        useSunJobs.getState().report(j.key, null);
+        j.key = j.key.replace(/\|base$/, "");
+        j.base = false;
+        this.jobs.set(j.key, j);
+        useSunJobs.getState().report(j.key, 1);
+      }
+    this.order = this.order.filter((k) => this.jobs.has(k));
+    for (const j of [...this.solarJobs.values()]) {
+      if (!j.ready) j.resolve(j);
+      for (const rt of [...j.rts, j.out]) rt.dispose();
+      this.solarJobs.delete(j.key);
+      useSunJobs.getState().report(j.key, null);
+    }
+    this.solarOrder = [];
+    if (!was && key) {
+      this.heightBaseRT = this.heightRT; // the as-built surface stays on as the base
+      this.heightRT = null;
+    } else if (!key) {
+      this.heightRT?.dispose();
+      this.heightRT = this.heightBaseRT;
+      this.heightBaseRT = null;
+    } else {
+      this.heightRT?.dispose();
+      this.heightRT = null;
+    }
+    // drawn as built until a step asks for the scenario
+    this.shownScene = "base";
+    for (const m of this.baseMeshes) m.visible = true;
+    this.sunAt = "";
+  }
+
+  /** The scenario's key ("" = as built): maps made under one key are for that scenario only. */
+  scenario(): string {
+    return this.scenKey;
+  }
+
+  private dropJob(j: HoursJob) {
+    if (!j.ready) j.resolve(j);
+    j.rt.dispose();
+    this.jobs.delete(j.key);
+    useSunJobs.getState().report(j.key, null);
+  }
+
+  /** Draw the buildings as built, or the scenario's. */
+  private useScene(base: boolean) {
+    const want = base || !this.scenKey ? "base" : "scen";
+    if (want === this.shownScene) return;
+    this.shownScene = want;
+    for (const m of this.baseMeshes) m.visible = want === "base";
+    for (const m of this.scenMeshes) m.visible = want === "scen";
+    this.sunAt = "";
+  }
+
   // ---------------------------------------------------------------- the frame
 
   /** Called every frame (SunTool): answer spot questions, then a few steps of the first waiting day (or year). */
@@ -829,6 +964,8 @@ export class ShadowEngine {
     this.order = [];
     this.solarOrder = [];
     this.heightRT?.dispose();
+    this.heightBaseRT?.dispose();
+    for (const m of this.scenMeshes) if (m.userData.own) m.geometry.dispose();
     for (const rt of [this.sunRT, this.canopyRT]) {
       rt.dispose();
       rt.depthTexture?.dispose();
@@ -864,4 +1001,28 @@ export const shadowEngine = () => engine;
 /** The engine for a model, once SunTool has made it. */
 export function whenShadowEngine(): Promise<ShadowEngine> {
   return engine ? Promise.resolve(engine) : new Promise((r) => waiting.push(r));
+}
+
+/** A building mesh's geometry without some buildings' triangles (shares its attributes); the same geometry when none
+ *  of them is in it. */
+function withoutFeatures(g: THREE.BufferGeometry, out: Set<number>): THREE.BufferGeometry {
+  const f = g.attributes.featureId;
+  if (!f || !out.size) return g;
+  const idx = g.index;
+  const n = idx ? idx.count : g.attributes.position.count;
+  const keep: number[] = [];
+  let dropped = false;
+  for (let t = 0; t + 2 < n; t += 3) {
+    const a = idx ? idx.getX(t) : t;
+    if (out.has(Math.round(f.getX(a)))) {
+      dropped = true;
+      continue;
+    }
+    keep.push(a, idx ? idx.getX(t + 1) : t + 1, idx ? idx.getX(t + 2) : t + 2);
+  }
+  if (!dropped) return g;
+  const c = new THREE.BufferGeometry();
+  for (const [name, attr] of Object.entries(g.attributes)) c.setAttribute(name, attr);
+  c.setIndex(keep);
+  return c;
 }

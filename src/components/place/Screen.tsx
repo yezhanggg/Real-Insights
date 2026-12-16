@@ -12,9 +12,10 @@ import { site } from '../../lib/content';
 import { SourceChip } from './PlacePage';
 import SaveButton from '../account/SaveButton';
 
-type Lvl = 'town' | 'county' | 'zip';
+type Lvl = 'metro' | 'town' | 'county' | 'zip';
 const LEVELS: [Lvl, string][] = [
   ['town', 'Cities and towns'],
+  ['metro', 'Metro areas'],
   ['county', 'Counties'],
   ['zip', 'ZIP codes'],
 ];

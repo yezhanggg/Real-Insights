@@ -6,7 +6,7 @@ import type { FieldDef, Level, ScreenCriteria, ScreenResult, Value } from './typ
 import { CoreError } from './place.js';
 import { Data, reliabilityOf } from './values.js';
 
-const PLURAL: Record<string, string> = { town: 'Cities and towns', county: 'Counties', zip: 'ZIP codes' };
+const PLURAL: Record<string, string> = { metro: 'Metro areas', town: 'Cities and towns', county: 'Counties', zip: 'ZIP codes' };
 
 function rangeText(f: FieldDef, min?: number | null, max?: number | null): string {
   const d = (v: number) => display(v, f.unit);
@@ -18,7 +18,7 @@ function rangeText(f: FieldDef, min?: number | null, max?: number | null): strin
 
 export async function screenPlaces(data: Data, c: ScreenCriteria): Promise<ScreenResult> {
   const level: Level = c.level ?? 'town';
-  if (!['town', 'county', 'zip'].includes(level)) throw new CoreError('bad_input', `Screens cover towns, counties and ZIPs, not "${level}".`);
+  if (!['metro', 'town', 'county', 'zip'].includes(level)) throw new CoreError('bad_input', `Screens cover metro areas, towns, counties and ZIPs, not "${level}".`);
   const valid = screenable(level);
   const validIds = new Set(valid.map((f) => f.id));
   const filters = c.filters ?? [];
@@ -47,8 +47,10 @@ export async function screenPlaces(data: Data, c: ScreenCriteria): Promise<Scree
   const checked = [...filters.map((f) => f.field), ...(filters.some((f) => f.field === rankId) ? [] : [rankId])];
   let screened = 0;
   const matched: (string | number | null)[][] = [];
+  // A metro's row carries its states ("pa-nj-de-md"): "in Pennsylvania" means any metro that reaches into it.
+  const inState = (r: (string | number | null)[]) => (level === 'metro' ? String(r[2]).split('-').includes(state!) : r[2] === state);
   for (const r of idx.rows) {
-    if (state && r[2] !== state) continue;
+    if (state && !inState(r)) continue;
     screened++;
     let ok = true;
     for (const id of checked) {
@@ -81,7 +83,7 @@ export async function screenPlaces(data: Data, c: ScreenCriteria): Promise<Scree
   const shown = [...new Set([...filters.map((f) => f.field), rankId].flatMap((id) => [id, ...(fieldDef(id)?.base ? [fieldDef(id)!.base!.field] : [])]))];
   const results = matched.slice(0, limit).map((r, i) => ({
     rank: i + 1,
-    place: { token: String(r[0]), name: String(r[1]), level, qualifier: stateName(String(r[2])) },
+    place: { token: String(r[0]), name: String(r[1]), level, qualifier: level === 'metro' ? 'Metro area' : stateName(String(r[2])) },
     values: shown.map((id): Value => {
       const f = fieldDef(id)!;
       const v = val(r, id);

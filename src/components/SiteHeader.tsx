@@ -34,7 +34,7 @@ export default function SiteHeader({ current }: { current?: 'map' | 'updates' | 
           }}
           className={link(current === 'map')}
         >
-          Explore map
+          Map
         </a>
         <a href="/p" onClick={linkClick} className={link(current === 'places')}>
           Places

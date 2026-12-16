@@ -7,7 +7,7 @@ import { linkClick } from '../lib/router';
 import { LargeOrb } from './ui/thinking-orbs';
 
 const WHAT = {
-  map: { name: 'Explore map', line: 'The live map is on its way.' },
+  map: { name: 'Map', line: 'The live map is on its way.' },
   insights: { name: 'Insights', line: 'The insights are on their way.' },
   places: { name: 'Places', line: 'Every place, sourced and dated, is on its way.' },
 };

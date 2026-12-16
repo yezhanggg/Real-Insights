@@ -118,7 +118,7 @@ function Sheet({ sheet, print }: { sheet: Datasheet; print?: boolean }) {
       <header>
         <p className="text-xs font-medium uppercase tracking-[0.3em] text-violet-500">
           {LEVEL_LABEL[sheet.place.level]}
-          {sheet.place.kind && !['city', 'county', 'state', 'tract', 'zcta', 'nation', 'region'].includes(sheet.place.kind) && ` · ${sheet.place.kind}`}
+          {sheet.place.kind && !['city', 'county', 'state', 'metro', 'tract', 'zcta', 'nation', 'region'].includes(sheet.place.kind) && ` · ${sheet.place.kind}`}
         </p>
         <h1 className="mt-3 font-display text-4xl font-bold tracking-tight text-slate-950 md:text-5xl">{sheet.place.name}</h1>
         {sheet.parents.length > 0 && (
@@ -136,7 +136,7 @@ function Sheet({ sheet, print }: { sheet: Datasheet; print?: boolean }) {
               <BookOpen className="h-4 w-4" /> Play the Visions
             </a>
             <a
-              href={`/compare?p=${[t, ...sheet.parents.filter((p) => p.level === 'state' || p.level === 'county').map((p) => p.token)].slice(0, 3).join(',')}`}
+              href={`/compare?p=${[t, ...sheet.parents.filter((p) => p.level === 'state' || p.level === 'county' || (sheet.place.level === 'metro' && p.level === 'us')).map((p) => p.token)].slice(0, 3).join(',')}`}
               onClick={linkClick}
               className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 font-semibold text-slate-800 ring-1 ring-stone-200 hover:ring-violet-200"
             >

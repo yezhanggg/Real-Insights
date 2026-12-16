@@ -2,6 +2,18 @@
 
 Status: 2026-12-10. "Today" sections describe the code as it is.
 
+**Decided (2026-12-15):** (full plan: [docs/update-plan-2026-12-15.md](docs/update-plan-2026-12-15.md))
+- **Floor plans come back, as schematic floor plates.** This reverses 2026-12-12's "No floor-by-floor view for
+  now", at the owner's request. P4 becomes "schematic floor plates" (modelled, labelled; methods `floor-plates` and
+  `floor-core-estimate`, not yet approved). P10 stays link-only for real plans.
+- **The engine stays** three + React Three Fiber. No 3D Tiles work in this update.
+- **UI libraries: `motion` and `lucide-react`. No Tailwind:** the reference layout is ported to plain CSS on the
+  tokens in `web/src/styles.css`.
+- **Panels float over a full-bleed canvas.** The canvas never resizes when a panel opens or is dragged; the camera
+  gets padding (`stagePad`) instead.
+- **One clock:** `useSun` (`web/src/model/tools/sunStore.ts`) stays the single date and time; traffic follows it.
+- **Proposals are always marked** (violet hatch, "Proposal" tag, in both looks, in screenshots and shared links).
+
 **Decided (2026-12-12):**
 - **Name: CLM, City Large Model.** The URL stays /pixel-axon so links keep working.
 - **No floor-by-floor view for now** (P4 and P10 are parked).

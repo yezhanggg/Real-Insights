@@ -9,6 +9,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { squashFor } from "../data";
+import { wake } from "../scene/frameloop";
 import { type BuildingStats, buildingStats, buildingColors } from "./colors";
 import { assetUrl, type BuildingInfo, type ModelLayerInfo, type ModelRef, type TreeInfo } from "./info";
 import {
@@ -17,6 +18,8 @@ import {
   type FeatureUniforms,
   capMaterial,
   featureMaterials,
+  featureStateTexture,
+  packStateTexel,
   featureTexture,
   type InstanceUniforms,
   instanceMaterials,
@@ -68,7 +71,60 @@ export type LoadedModel = {
    *  layers that show only as the stack opens (land cover, parcels, transit), each filling its group in place. */
   complete: boolean;
   rest: () => Promise<void>;
+  /** Each building's triangles and box, built on first use (one pass over the buildings layer, ~10 ms) and kept:
+   *  the pinned outline and flyTo read one building without scanning the city. */
+  parts: () => BuildingParts;
 };
+
+/** Per building: its runs of triangles in each feature mesh, and its box (model space, as built). */
+export type BuildingParts = {
+  /** runs[b]: [mesh index in features, first index (or vertex) of the run, index count] for building b */
+  runs: [number, number, number][][];
+  /** min x, y, z, max x, y, z per building (model space; empty buildings have min > max) */
+  boxes: Float32Array;
+};
+
+/** One pass over the feature meshes: contiguous runs of triangles per building, and boxes. */
+export function buildingParts(features: THREE.Mesh[], n: number): BuildingParts {
+  const runs: [number, number, number][][] = Array.from({ length: n }, () => []);
+  const boxes = new Float32Array(n * 6);
+  for (let i = 0; i < n; i++) boxes.set([Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity], i * 6);
+  features.forEach((m, mi) => {
+    const g = (m.userData.axonDrawGeometry ?? m.geometry) as THREE.BufferGeometry;
+    const P = g.attributes.position.array as ArrayLike<number>;
+    const F = (g.attributes.featureId as THREE.BufferAttribute).array as ArrayLike<number>;
+    const idx = g.index?.array;
+    const count = idx ? idx.length : P.length / 3;
+    let runId = -1;
+    let runStart = 0;
+    const close = (end: number) => {
+      if (runId >= 0 && runId < n) runs[runId].push([mi, runStart, end - runStart]);
+    };
+    for (let t = 0; t < count; t += 3) {
+      const a = idx ? idx[t] : t;
+      const id = Math.round(F[a]);
+      if (id !== runId) {
+        close(t);
+        runId = id;
+        runStart = t;
+      }
+      if (id < 0 || id >= n) continue;
+      const o = id * 6;
+      for (let k = 0; k < 3; k++) {
+        const v = (idx ? idx[t + k] : t + k) * 3;
+        const x = P[v], y = P[v + 1], z = P[v + 2];
+        if (x < boxes[o]) boxes[o] = x;
+        if (y < boxes[o + 1]) boxes[o + 1] = y;
+        if (z < boxes[o + 2]) boxes[o + 2] = z;
+        if (x > boxes[o + 3]) boxes[o + 3] = x;
+        if (y > boxes[o + 4]) boxes[o + 4] = y;
+        if (z > boxes[o + 5]) boxes[o + 5] = z;
+      }
+    }
+    close(count);
+  });
+  return { runs, boxes };
+}
 
 /** The render layer the picking pass draws: building meshes only. */
 export const PICK_LAYER = 7;
@@ -192,6 +248,7 @@ async function fetchModel(ref: ModelRef, onProgress: Progress): Promise<LoadedMo
     uFeatA: { value: featureTexture(nFeat) },
     uFeatB: { value: featureTexture(nFeat) },
     uFeatMix: { value: 1 },
+    uFeatState: { value: featureStateTexture(nFeat) },
     uHover: { value: -1 },
     uPin: { value: -1 },
     uHi: { value: new THREE.Color("#7c3aed") },
@@ -315,6 +372,7 @@ async function fetchModel(ref: ModelRef, onProgress: Progress): Promise<LoadedMo
               if (!t) return;
               (mat as THREE.MeshStandardMaterial).map = t;
               mat.needsUpdate = true;
+              wake(); // the frame loop rests when nothing moves: draw the photo now
             });
           }
           if ("metalness" in mat) mat.metalness = 0; // glTF defaults to metallic 1 when unset
@@ -411,6 +469,7 @@ async function fetchModel(ref: ModelRef, onProgress: Progress): Promise<LoadedMo
   buildingColors(buildings.length ? buildings : [{ id: "" }], "clay", stats, data);
   for (let i = 0; i < nFeat; i++) data[i * 4 + 3] = delays[i];
   (feature.uFeatA.value.image.data as Float32Array).set(data);
+  packStateTexel(feature); // A's alpha holds the per-building state (all standing), not B's rise delay
   feature.uFeatA.value.needsUpdate = tb.needsUpdate = true;
 
   const pick = pickMaterial(feature, featureLayer?.clip ? [featureLayer.clip] : []);
@@ -438,7 +497,9 @@ async function fetchModel(ref: ModelRef, onProgress: Progress): Promise<LoadedMo
     bytes,
     complete: later.length === 0,
     rest: () => rest(),
+    parts: () => (partsCache ??= buildingParts(features, buildings.length)),
   };
+  let partsCache: BuildingParts | null = null;
 
   // the later layers: fetched when asked for, each joining the stack as soon as its own file is parsed
   let resting: Promise<void> | null = later.length ? null : Promise.resolve();

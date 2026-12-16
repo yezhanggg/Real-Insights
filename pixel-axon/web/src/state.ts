@@ -8,8 +8,13 @@ export type Mode = "voxels" | "model";
 export type ColorBy = "clay" | "height" | "age" | "use";
 /** The live model's look: the clay drawing, or the real look (the aerial photo on roofs and ground, facades). */
 export type Look = "drawing" | "real";
-/** The analysis tool open in the Tools card (model mode): sun and shadow, snow, flood. */
-export type Tool = "none" | "sun" | "snow" | "flood";
+/** The analysis tool open in the Tools card (model mode): sun and shadow, snow, flood, traffic (mobility/) and edit
+ *  (knock down and rebuild, edit/). */
+export type Tool = "none" | "sun" | "snow" | "flood" | "traffic" | "edit";
+/** Room the floating panels take over the stage, px (the canvas never resizes; the camera is padded instead). */
+export type StagePad = { left: number; right: number; bottom: number };
+/** What the right-hand detail panel shows, or nothing. */
+export type Detail = "building" | "probe" | "scenario" | "traffic" | null;
 /** A spot clicked on the ground (model mode): model space, metres (x east of the box centre, y above the lowest
  *  ground, z = -north). The probe circle and its card (model/tools/Probe.tsx) read the tools at this spot. */
 export type ProbePoint = { x: number; y: number; z: number };
@@ -44,8 +49,10 @@ type State = {
   real: string | null; // the real look's render shown large on the stage (a key of model.json renders), or none
   look: Look; // the live model's look (?look=real)
   lookBusy: boolean; // the real look is being made (photo download, facade coordinates)
-  tool: Tool; // the open analysis tool (?tool=sun|snow|flood)
+  tool: Tool; // the open analysis tool (?tool=sun|snow|flood|traffic|edit)
   probe: ProbePoint | null; // the clicked spot on the ground, or none
+  stagePad: StagePad; // written by the panel shell (ui/shell); 0 until it does
+  detail: Detail; // the right panel's subject
   set: (p: Partial<State>) => void;
   toggleLayer: (i: number) => void;
   soloLayer: (i: number) => void; // only this layer; again to show all
@@ -87,8 +94,10 @@ export const useStore = create<State>((set) => ({
   real: null,
   look: typeof location !== "undefined" && new URLSearchParams(location.search).get("look") === "real" ? "real" : "drawing",
   lookBusy: false,
-  tool: ((t) => (t === "sun" || t === "snow" || t === "flood" ? t : "none"))(typeof location !== "undefined" ? new URLSearchParams(location.search).get("tool") : null),
+  tool: ((t) => (t === "sun" || t === "snow" || t === "flood" || t === "traffic" || t === "edit" ? t : "none"))(typeof location !== "undefined" ? new URLSearchParams(location.search).get("tool") : null),
   probe: null,
+  stagePad: { left: 0, right: 0, bottom: 0 },
+  detail: null,
   set: (p) => set(p),
   toggleLayer: (i) => set((s) => ({ visible: s.visible.map((v, k) => (k === i ? !v : v)) })),
   soloLayer: (i) => set((s) => ({ visible: solo(s.visible, i) })),

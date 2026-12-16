@@ -454,11 +454,12 @@ export function ModelScene({ model, size }: { model: LoadedModel; size: number }
       // the sky for this sun: what the walls take their sky light from and the glass reflects
       r.sky.update(sun);
       // a live sun lower than the photo's: the exposure opens up part of the way, as a camera's would (half the
-      // difference in stops, at most 1.5 stops), so dusk reads darker and warmer without going black
+      // difference in stops, at most 2 stops around sunset, easing to 1.5 stops once it is dark, so the lit windows
+      // still carry the night), so dusk reads darker and warmer without going black
       let ev = 1;
       if (live) {
         const eLive = (light.intensity / Math.max(1e-3, m)) * Math.max(0, sun.y) + r.sky.irradiance;
-        ev = Math.min(2.83, Math.max(1, Math.sqrt(r.eFull / Math.max(1e-3, eLive))));
+        ev = Math.min(4 - 1.17 * live.night, Math.max(1, Math.sqrt(r.eFull / Math.max(1e-3, eLive))));
         light.intensity *= ev;
       }
       U.uBounce.value = (BOUNCE * light.intensity * Math.max(0, sun.y)) / Math.max(1e-3, m);

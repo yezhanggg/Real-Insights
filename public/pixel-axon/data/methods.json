@@ -1,0 +1,116 @@
+{
+ "methods": [
+  {
+   "id": "building-web-research",
+   "title": "Building web research (3D viewer dossier)",
+   "approved": false,
+   "approved_by": null,
+   "summary": "Draft. How claims about each building in the 3D city model (names, history, space, published prices, links to public floor plans) are collected from the open web by one research agent per building, checked against exact quotes on the cited pages, screened for privacy, and added beside the dataset facts with URL, access date, quote and confidence. Not yet approved."
+  },
+  {
+   "id": "county-growth-score",
+   "title": "County growth score",
+   "approved": false,
+   "approved_by": null,
+   "summary": "One score for how fast a county is growing, from its yearly growth rates in income, population, rent, home value, jobs and GDP, and its latest year of population change; counties are then ranked by it."
+  },
+  {
+   "id": "flood-depth",
+   "title": "Flood depth at a water level (bathtub)",
+   "approved": true,
+   "approved_by": "Ye Zhang (author), 2026-12-13",
+   "summary": "In the 3D city model's Flood tool, the water drawn at a chosen water surface elevation (NAVD88), the depth at any spot (the level minus the 2024 lidar ground), the buildings whose lowest ground is below that level and the share of the model's ground under water. A bathtub model, illustrative only. It has no river flow, rain, drains, flood walls or timing."
+  },
+  {
+   "id": "flood-hand",
+   "title": "River water and rain ponding (3D viewer Flood tool)",
+   "approved": false,
+   "approved_by": null,
+   "summary": "In the 3D city model's Flood tool, two models beyond the bathtub. River - the water of the Schuylkill or the Delaware at a chosen level at its gauge, spread over every spot joined to the river across the 2024 lidar ground below that level, with the pool above Fairmount Dam set from a fit to ten floods measured at both Schuylkill gauges. Rain ponding - a rainfall depth routed downhill into the ground's hollows with the storm drains blocked (an upper bound). Both modelled, both scored against measured and mapped evidence below. Not yet approved."
+  },
+  {
+   "id": "floor-core-estimate",
+   "title": "Estimated building core (3D viewer)",
+   "approved": false,
+   "approved_by": null,
+   "summary": "Draft. An estimated size and position of the service core (lifts, stairs, shafts) for buildings of six or more storeys in the 3D city model, drawn dashed on the schematic floor plates and labelled estimated, not surveyed. A rectangle at the typical plate's centre sized by a rule-of-thumb share of the plate by use. The speculative part of the floor plates, split out so the plates can be approved alone. Not yet approved."
+  },
+  {
+   "id": "floor-plates",
+   "title": "Schematic floor plates (3D viewer)",
+   "approved": false,
+   "approved_by": null,
+   "summary": "Draft. A schematic floor plate per storey for each building in the 3D city model - floor count, floor-to-floor height (height divided by storeys), plate outline and area per floor from the model's stacked levels, and a gross floor area estimate - shown beside the OPA livable area and the benchmarking floor area, which come first. Modelled; not real floor plans. Not yet approved."
+  },
+  {
+   "id": "institutional-buyers",
+   "title": "Institutional buyers and owners",
+   "approved": true,
+   "approved_by": "Ye Zhang (author), 2026-12-08",
+   "summary": "Who buys and who owns homes in Philadelphia and Allegheny County, from the counties' own parcel and deed records. Buyers and owners are sorted into people, companies, institutional owners (companies with 10 or more residential parcels in the county; 100 or more for large ones), lenders, and public or non-profit bodies; shares are of market sales of homes in 1–4 unit buildings and of those homes on the current roll."
+  },
+  {
+   "id": "pedestrian-bike-activity",
+   "title": "Pedestrian and bike activity (3D viewer)",
+   "approved": false,
+   "approved_by": null,
+   "summary": "Draft. People on the sidewalks and crossings and bikes on the streets of the 3D city model, by hour. Volumes are the few DVRPC pedestrian and bicycle counts where they exist and the trained volume model elsewhere (counts are thin - 4 pedestrian and 6 crosswalk counts since 2015 in the box - so most values are modelled). People walk the sidewalk graph choosing ways by volume and wait for the walk phase at signalised crossings (assumed timing); bikes ride bike lanes, else the kerb side of the right lane. Not yet approved."
+  },
+  {
+   "id": "scenario-massing",
+   "title": "Scenario massing, FAR and shadow change (3D viewer)",
+   "approved": false,
+   "approved_by": null,
+   "summary": "Draft. For a proposal made in the 3D city model's Edit tool - gross floor area as the sum of the massing's floor plates, floor area ratio against the base zoning district's limit (bonuses and overlays not applied; not a zoning determination), height against the district's height limit where one is stated, and the change in hours of direct sun from the approved sunlight-hours method run with and without the scenario. Not yet approved."
+  },
+  {
+   "id": "scenario-traffic-impact",
+   "title": "Scenario traffic impact (3D viewer)",
+   "approved": false,
+   "approved_by": null,
+   "summary": "Draft. How a street edit (closure, bike lane, plaza, lane change) or a new building in the 3D city model's edit mode changes traffic - local diversion by renormalised turn ratios at first, and trips generated by new floor area from public NHTS-based rates unless the owner buys the ITE manual. Not yet approved."
+  },
+  {
+   "id": "snow-melt",
+   "title": "Snow melt after a real storm (3D viewer)",
+   "approved": false,
+   "approved_by": null,
+   "summary": "How many days a real Philadelphia storm's snow lies at each spot of the 3D model box, from the weather observed after it (NOAA GHCN-Daily at Philadelphia International Airport, NASA POWER sky) and each spot's direct sun on the day the storm ended. An enhanced temperature-index melt model with net longwave, tested against observed snow depth at seven Philadelphia stations (138 melt events, 2011–2026; off by about a day on average). Modelled, not a forecast."
+  },
+  {
+   "id": "snow-persistence",
+   "title": "Snow persistence (3D viewer, illustrative)",
+   "approved": true,
+   "approved_by": "Ye Zhang (author), 2026-12-13",
+   "summary": "How long the snow of a storm lies at each spot of a 3D model box, from that spot's hours of direct sun on a late-January day and a typical Philadelphia January's warmth. A simple melt model, illustrative only; not a forecast."
+  },
+  {
+   "id": "solar-irradiance",
+   "title": "Solar irradiance on roofs and ground (3D viewer)",
+   "approved": false,
+   "approved_by": null,
+   "summary": "Sunlight energy reaching the ground and the up-facing roof surfaces of a 3D model box over a typical year and each month (kWh/m²), from a typical meteorological year of real weather (PVGIS on the NREL National Solar Radiation Database), with the direct sun shaded by the model's buildings, terrain and measured tree canopy and the sky light reduced by the sky the spot cannot see. Modelled; not a solar panel yield."
+  },
+  {
+   "id": "street-microsim",
+   "title": "Street micro-simulation (3D viewer)",
+   "approved": false,
+   "approved_by": null,
+   "summary": "Draft. The moving vehicles, buses, bikes and people in the 3D city model. A lane graph from OSM and City data; car following by the intelligent driver model with simplified MOBIL lane changes; fixed-time signals with an assumed cycle (no City timing is published); each street receives its hour's volume (vehicles join or park to match it); SEPTA buses placed by the GTFS timetable. Runs in the browser at a fixed 0.1 s step. Indicative only. Not yet approved."
+  },
+  {
+   "id": "sunlight-hours",
+   "title": "Sunlight hours (3D viewer)",
+   "approved": true,
+   "approved_by": "Ye Zhang (author), 2026-12-13",
+   "summary": "Hours of direct sun on the ground and roofs of a 3D model box for any day, and whether a spot is in sun or shadow at any moment, from the sun's NOAA position and the model's buildings, terrain and (optionally) tree crowns, worked out on the GPU in the browser. Clear sky; modelled."
+  },
+  {
+   "id": "traffic-volume-model",
+   "title": "Traffic volume model (3D viewer)",
+   "approved": false,
+   "approved_by": null,
+   "summary": "Draft. Hourly volumes of vehicles, bicycles and pedestrians on each street link of the CLM 3D model where no count exists, from gradient boosting quantile models trained on 14,472 DVRPC counts across Philadelphia County (street class, network betweenness, floor area nearby, transit stops, Indego docks and more), checked on spatially held-out 2 km cells. Held-out daily error (median absolute %) is 20% for vehicles, 58% for bicycles and 59% for pedestrians. Counted links show their real count with its year. Not yet approved."
+  }
+ ]
+}

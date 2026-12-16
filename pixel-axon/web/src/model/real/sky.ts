@@ -3,8 +3,8 @@
 // environment the walls take their sky light from and the glass towers reflect, so both follow the sun tool's clock.
 //  - Model: Preetham et al. 1999, "A Practical Analytic Model for Daylight", as three.js's Sky shader writes it
 //    (three/examples/jsm/objects/Sky.js, MIT), without its sun disc (the sun is the scene's own light).
-//  - A city sky, as Blender's: half the clean sky's saturation, and a band of bright haze along and below the horizon
-//    (#e9e6df, 1.6 x the clean sky's mean brightness, 85 %), the glow city air has; curtain walls mostly reflect it.
+//  - A city sky, a little bluer than Blender's (SKY_SAT of the clean sky's saturation; Blender: 0.42), and a band of bright haze along and below the horizon
+//    (#e5e8eb, Blender: #e9e6df; 1.6 x the clean sky's mean brightness, 85 %), the glow city air has; curtain walls mostly reflect it.
 //  - A few procedural fair-weather clouds (coverage about 15 %), for the glass to reflect.
 //  - Below ~15 degrees, the city around the box: a procedural skyline of blocks, lit on the sun's side (the sky a
 //    street wall does not see, and what glass low down reflects).
@@ -17,7 +17,9 @@
 // on the GPU process and stalled the page while the sun played.
 import * as THREE from "three";
 
-const HAZE = new THREE.Color("#e9e6df"); // linear after Color's sRGB parse
+const HAZE = new THREE.Color("#e5e8eb"); // linear after Color's sRGB parse (Blender's #e9e6df read warm and dusty: a clear day's haze is neutral to cool)
+// a city sky's saturation, of the clean sky's (Blender: 0.42; a little bluer, as the 2025 aerial and street photos show it)
+const SKY_SAT = 0.55;
 const HAZE_GAIN = 1.6;
 const HAZE_AMOUNT = 0.85;
 const TURBIDITY = 3.5; // a clear city day (Blender: aerosol density 1.4)
@@ -75,9 +77,9 @@ void main() {
   vec3 Lin = pow(sunE * ((bRT + bMT) / (betaR + betaM)) * (1.0 - Fex), vec3(1.5));
   Lin *= mix(vec3(1.0), pow(sunE * ((bRT + bMT) / (betaR + betaM)) * Fex, vec3(0.5)), clamp(pow(1.0 - s.y, 5.0), 0.0, 1.0));
   vec3 c = (Lin + vec3(0.1) * Fex) * 0.04 + vec3(0.0, 0.0003, 0.00075);
-  // a city sky: half the saturation, and the haze band along (and below) the horizon
+  // a city sky: less saturated than the clean sky, and the haze band along (and below) the horizon
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  c = mix(vec3(l), c, 0.42);
+  c = mix(vec3(l), c, ${SKY_SAT.toFixed(3)});
   float band = pow(clamp(1.0 - max(d.y, 0.0) / 0.45, 0.0, 1.0), 2.2);
   c = mix(c, uHaze, band * uHazeAmt);
   // a few fair-weather clouds (cumulus humilis), lit by the sky's own brightness and the sun: what glass reflects
@@ -239,7 +241,7 @@ export function skyIrradianceCpu(sunIn: THREE.Vector3, haze: THREE.Color, hazeAm
       }
       const l = LUMA[0] * c[0] + LUMA[1] * c[1] + LUMA[2] * c[2];
       const band = Math.pow(clamp01(1 - Math.max(dy, 0) / 0.45), 2.2) * hazeAmt;
-      for (let ch = 0; ch < 3; ch++) c[ch] = mixf(mixf(l, c[ch], 0.42), hz[ch], band);
+      for (let ch = 0; ch < 3; ch++) c[ch] = mixf(mixf(l, c[ch], SKY_SAT), hz[ch], band);
       if (hazeAmt > 0 && dy > 0) {
         const cu = (dx / (dy + 0.12)) * 1.7, cv = (dz / (dy + 0.12)) * 1.7;
         const n = fbm(cu + 3, cv + 3);

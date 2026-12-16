@@ -111,6 +111,7 @@ export type RealLook = {
 export type RealUniforms = {
   uPhoto: { value: THREE.Texture };
   uPhotoBounds: { value: THREE.Vector4 };
+  uPhotoWB: { value: THREE.Vector3 }; // the photo's white balance: gains on its lit surfaces (photoWhiteBalance)
   uTile0: { value: THREE.Texture };
   uTile1: { value: THREE.Texture };
   uTile2: { value: THREE.Texture };
@@ -213,6 +214,7 @@ async function build(model: LoadedModel, gl: THREE.WebGLRenderer): Promise<RealL
   const uniforms: RealUniforms = {
     uPhoto: { value: photo },
     uPhotoBounds: { value: new THREE.Vector4(b[0], b[1], b[2], b[3]) },
+    uPhotoWB: { value: photoWhiteBalance(photo) },
     uTile0: slots ? slots[0].tex : { value: grey },
     uTile1: slots ? slots[1].tex : { value: grey },
     uTile2: slots ? slots[2].tex : { value: grey },
@@ -307,6 +309,72 @@ async function build(model: LoadedModel, gl: THREE.WebGLRenderer): Promise<RealL
   };
 }
 
+/** The photo's white balance (grey world on its lit surfaces). The 2025 flight's midtones and highlights carry a
+ *  yellow-brown cast (blue at ~0.77 of green, red at ~1.07, measured on the 4096 px photo, 2026-12-15) while its
+ *  shadows are neutral: gains that take most of that cast out (WB_STRENGTH; a little warmth stays, as sunlight has),
+ *  luminance kept. Applied to the lit surfaces only (photoLook in real/glsl.ts), so the shadows stay neutral. A colour
+ *  correction of the image, not of what it shows. */
+const WB_STRENGTH = 0.75;
+function photoWhiteBalance(tex: THREE.Texture): THREE.Vector3 {
+  const one = new THREE.Vector3(1, 1, 1);
+  try {
+    const img = tex.image as CanvasImageSource;
+    const N = 64;
+    const cv = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(N, N) : Object.assign(document.createElement("canvas"), { width: N, height: N });
+    const ctx = cv.getContext("2d") as CanvasRenderingContext2D | null;
+    if (!ctx) return one;
+    ctx.drawImage(img, 0, 0, N, N);
+    const px = ctx.getImageData(0, 0, N, N).data;
+    const lut = Array.from({ length: 256 }, (_, i) => (i / 255 <= 0.04045 ? i / 255 / 12.92 : ((i / 255 + 0.055) / 1.055) ** 2.4));
+    let r = 0, g = 0, b = 0;
+    for (let i = 0; i < px.length; i += 4) {
+      const R = lut[px[i]], G = lut[px[i + 1]], B = lut[px[i + 2]];
+      if (0.2126 * R + 0.7152 * G + 0.0722 * B < 0.08) continue; // lit surfaces only
+      r += R;
+      g += G;
+      b += B;
+    }
+    if (!(g > 0 && r > 0 && b > 0)) return one;
+    const clampG = (x: number) => Math.min(1.3, Math.max(0.8, x));
+    const gr = clampG(Math.pow(g / r, WB_STRENGTH));
+    const gb = clampG(Math.pow(g / b, WB_STRENGTH));
+    const k = 0.2126 * gr + 0.7152 + 0.0722 * gb;
+    return new THREE.Vector3(gr / k, 1 / k, gb / k);
+  } catch {
+    return one;
+  }
+}
+
+/** How the facade colours inferred in facades.json are drawn in the real look: the same choice of material, a
+ *  cleaner rendering of it. Brick toward the red-orange of fired brick (not the mud brown that read as old and
+ *  dirty), stone, concrete and painted walls toward cool off-whites, curtain-wall mullions toward aluminium. Done here,
+ *  once at load, so it costs the GPU nothing; facades.json (shared with the Blender renders) is unchanged. */
+const hsl = { h: 0, s: 0, l: 0 };
+export function gradeFacadeColour(c: THREE.Color, role: "wall" | "frame" | "glass", style: string): THREE.Color {
+  c.getHSL(hsl, THREE.SRGBColorSpace);
+  let { h, s, l } = hsl;
+  if (role === "wall") {
+    const brickHue = (h < 0.12 || h > 0.97) && s > 0.18 && l < 0.6;
+    if (brickHue) {
+      // fired brick: red-orange, a little lighter and cleaner; the lightest (buff, tan) stay the lightest
+      h = h > 0.5 ? h - 1 : h;
+      h = Math.max(0, h * 0.6 + 0.022);
+      s = Math.min(0.48, s * 0.95 + 0.04);
+      l = 0.17 + l * 0.85;
+    } else {
+      // stone, precast, concrete, painted brick: less of the warm cast, a touch lighter
+      s *= 0.6;
+      l = Math.min(0.9, l * 1.08 + 0.04);
+    }
+  } else if (role === "frame") {
+    s *= 0.4;
+    if (style === "curtain" || style === "ribbon") l = l * 0.5 + 0.3; // anodised aluminium mullions
+  } else {
+    s = Math.min(0.5, s * 1.1);
+  }
+  return c.setHSL(h, s, l, THREE.SRGBColorSpace);
+}
+
 /** Facade parameters, one row of FACADE_TEXELS float texels per building (colours linear). */
 function facadeTexture(facades: Facade[], n: number): THREE.DataTexture {
   const d = new Float32Array(FACADE_TEXELS * 4 * n);
@@ -317,7 +385,7 @@ function facadeTexture(facades: Facade[], n: number): THREE.DataTexture {
     if (!f) {
       // no facade: plain light stone, no windows (bay 0 never fits a wall)
       d.set([3.5, 4, 0, 0, 0.3, 0, 0, 1000, 3, 0, 0, 0], o);
-      c.set("#c7c2b8");
+      gradeFacadeColour(c.set("#c7c2b8"), "wall", "concrete");
       d.set([c.r, c.g, c.b, 1, c.r, c.g, c.b, 1, c.r, c.g, c.b, 1], o + 12);
       continue;
     }
@@ -327,7 +395,7 @@ function facadeTexture(facades: Facade[], n: number): THREE.DataTexture {
       [4, f.frame],
       [5, f.glass],
     ] as const) {
-      c.set(hex); // sRGB hex -> linear working colour
+      gradeFacadeColour(c.set(hex), k === 3 ? "wall" : k === 4 ? "frame" : "glass", f.style); // sRGB hex -> linear working colour
       d.set([c.r, c.g, c.b, 1], o + k * 4);
     }
   }
@@ -575,7 +643,7 @@ vFA = facadeA; vFB = facadeB; vXZ = transformed.xz; vWP = transformed; vFidR = i
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = rlRough;")
       .replace("#include <normal_fragment_maps>", NORMAL)
       .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += rlEmit;")
-      .replace("#include <lights_fragment_maps>", `#include <lights_fragment_maps>\niblIrradiance = iblIrradiance * rlVis * vec3(1.05, 1.0, 0.9) + rlBounce * uBounce * (vec3(1.0, 0.95, 0.88) + ${FACING_BOUNCE.toFixed(2)} * max(0.0, -dot(normalize(rlGN.xz + 1e-5), normalize(uSunW.xz + 1e-5))) * vec3(1.0, 0.93, 0.84));\nradiance *= rlVis;`)
+      .replace("#include <lights_fragment_maps>", `#include <lights_fragment_maps>\niblIrradiance = iblIrradiance * rlVis * vec3(1.0, 1.0, 0.98) + rlBounce * uBounce * (vec3(1.0, 0.98, 0.95) + ${FACING_BOUNCE.toFixed(2)} * max(0.0, -dot(normalize(rlGN.xz + 1e-5), normalize(uSunW.xz + 1e-5))) * vec3(1.0, 0.96, 0.91));\nradiance *= rlVis;`)
       .replace("#include <lights_fragment_end>", `#include <lights_fragment_end>\nreflectedLight.directDiffuse *= 1.0 + ${WALL_SUN_BOUNCE.toFixed(3)} * step(0.01, rlBounce) * (1.0 - rlRoof);`)
       .replace("#include <opaque_fragment>", `${GLASS}\n#include <opaque_fragment>`);
   };
@@ -625,7 +693,7 @@ export function photoMaterial(r: RealUniforms, flat: boolean): THREE.Material {
   }
 }`,
       )
-      .replace("#include <lights_fragment_maps>", "#include <lights_fragment_maps>\niblIrradiance *= 0.5 * vec3(1.05, 1.0, 0.9);\nradiance *= 0.5;")
+      .replace("#include <lights_fragment_maps>", "#include <lights_fragment_maps>\niblIrradiance *= 0.5 * vec3(1.0, 1.0, 0.98);\nradiance *= 0.5;")
       .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * rlLamp;")
       .replace("#include <opaque_fragment>", "outgoingLight = mix(outgoingLight, rlPhoto, rlRoof);\n#include <opaque_fragment>");
   };

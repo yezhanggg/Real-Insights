@@ -6,6 +6,7 @@ import { TREE_SHADE } from "./treeShade";
 export const COMMON = /* glsl */ `
 uniform sampler2D uPhoto;
 uniform vec4 uPhotoBounds;
+uniform vec3 uPhotoWB;
 uniform sampler2D uTile0;
 uniform sampler2D uTile1;
 uniform sampler2D uTile2;
@@ -22,10 +23,21 @@ uniform vec3 uSunW;      // toward the sun, world
 uniform float uDay;      // 1 by day, 0 at night (the sun tool's sun below the horizon)
 uniform float uNight;    // 0 by day, 1 once it is dark: the lights in the buildings
 ${TREE_SHADE}
-// the photo as the Blender renders show it: a touch more saturated (photo_material sat 1.08), and as flown (unlit) at
-// the exposure where a white roof in full sun is 0.92 (realLook.ts FULL)
+// the photo graded as a photographer would grade the flight (a correction of the image, not of what it shows): white
+// balanced on its lit surfaces (uPhotoWB, realLook.ts photoWhiteBalance; the shadows were already neutral), a touch of
+// contrast around mid grey, the deepest shadows lifted, and a little more colour (1.12; the Blender renders' 1.08).
+// As flown (unlit) it sits at the exposure where a white roof in full sun is 0.92 (realLook.ts FULL).
 const float RL_FULL = 0.92;
-vec3 photoLook(vec3 c) { float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); return max(mix(vec3(l), c, 1.08), 0.0); }
+vec3 photoLook(vec3 c) {
+  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  c *= mix(vec3(1.0), uPhotoWB, smoothstep(0.02, 0.12, l));
+  vec3 s = sqrt(max(c, 0.0));             // about perceptual
+  s = (s - 0.42) * 1.07 + 0.42;           // contrast, pivot at mid grey
+  s = max(s, s * 0.85 + 0.05);            // shadows lifted (below ~11 % linear)
+  c = s * s;
+  l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  return max(mix(vec3(l), c, 1.12), 0.0);
+}
 vec2 photoUV(vec2 xz) {
   return vec2((xz.x - uPhotoBounds.x) / (uPhotoBounds.z - uPhotoBounds.x), (-xz.y - uPhotoBounds.y) / (uPhotoBounds.w - uPhotoBounds.y));
 }
@@ -278,7 +290,7 @@ export const FACADE = /* glsl */ `
     vec3 wallCol = cWall;
     // drawn bricks: each its own shade, then their average as they shrink below a pixel
     vec3 b2 = rl_hsv(cWall, 1.05, 0.82);
-    vec3 brickAvg = mix(mix(cWall, b2, 0.5), vec3(0.479, 0.429, 0.356), 0.16);
+    vec3 brickAvg = mix(mix(cWall, b2, 0.5), vec3(0.46, 0.45, 0.42), 0.16);
     if (brick > 0.5) {
       float bfar = smoothstep(0.008, 0.03, fw);
       wallCol = brickAvg;
@@ -286,7 +298,7 @@ export const FACADE = /* glsl */ `
         float row = floor(v / 0.075);
         float bx = (u + mod(row, 2.0) * 0.1075) / 0.215;
         float mort = (fract(bx) * 0.215 < 0.012 || fract(v / 0.075) * 0.075 < 0.012) ? 1.0 : 0.0;
-        vec3 bc = mix(mix(cWall, b2, rl_hash(vec3(floor(bx), row, fseed))), vec3(0.479, 0.429, 0.356), mort);
+        vec3 bc = mix(mix(cWall, b2, rl_hash(vec3(floor(bx), row, fseed))), vec3(0.46, 0.45, 0.42), mort);
         wallCol = mix(bc, brickAvg, bfar);
       }
     }
@@ -310,13 +322,14 @@ export const FACADE = /* glsl */ `
     wallCol = mix(wallCol, rl_hsv(wallCol, 0.9, 0.82 + stone * 0.3), (1.0 - brick) * 0.25);
     float joints = rl_fp(v / 0.62, 0.0, 0.035, fwv / 0.62);
     wallCol = mix(wallCol, rl_hsv(wallCol, 1.0, 0.7), joints * (1.0 - brick) * 0.35 * (1.0 - concrete));
-    float grime = 0.12;
+    // weathering, light: a well-kept city, rain streaks only close up and a little soiling at the base
+    float grime = 0.04;
     if (nfar < 1.0) {
       float streak = rl_fbm(vec3(u * 1.3 * 3.0, v * 0.05 * 3.0, fseed * 5.0));
-      grime = mix(clamp(streak * 1.6 - 0.55, 0.0, 1.0) * 0.45, 0.12, nfar);
+      grime = mix(clamp(streak * 1.6 - 0.55, 0.0, 1.0) * 0.22, 0.04, nfar);
     }
     float low = clamp(1.0 - v / 3.0, 0.0, 1.0);
-    wallCol = mix(wallCol, rl_hsv(wallCol, 0.85, 0.62), clamp(grime + low * 0.25, 0.0, 1.0));
+    wallCol = mix(wallCol, rl_hsv(wallCol, 0.92, 0.72), clamp(grime + low * 0.12, 0.0, 1.0));
     float coping = rl_fb(v, vtop - 0.3, 1e5, fwv);
     wallCol = mix(wallCol, rl_hsv(cWall, 0.6, 1.25), coping * (1.0 - curtain));
     float tall = vtop - vbot > 3.0 ? 1.0 : 0.0;
@@ -344,12 +357,12 @@ export const FACADE = /* glsl */ `
     // the glass: each pane its own coat strength and a slight tilt, so a tower reflects a patchwork of sky and city
     float panel = rl_hash(vec3(ci, fi, seed + 7.0));
     float panel2 = rl_hash(vec3(fi, ci, seed + 9.0));
-    float coat = mix(mix(0.16, 0.38, rnd), mix(0.42, 0.62, panel), curtain);
-    coat = mix(mix(0.27, 0.625, curtain), coat, vary) * isGlass * (1.0 - blindOn * 0.5);
+    float coat = mix(mix(0.16, 0.38, rnd), mix(0.6, 0.85, panel), curtain);
+    coat = mix(mix(0.27, 0.75, curtain), coat, vary) * isGlass * (1.0 - blindOn * 0.5);
     coat += curtain * cwSpan * (1.0 - cwMull) * 0.3; // spandrel glass reflects too
     vec3 tilt = tW * (panel - 0.5) * 0.09 + vec3(0.0, 1.0, 0.0) * (panel2 - 0.5) * 0.07; // panels never quite flush: each catches its own bit of sky and cloud
     rlGN = normalize(nW + tilt * vary + tW * 0.035 * sin(vWP.y * 0.21 + seed) * curtain);
-    vec3 refl = mix(vec3(0.3967, 0.4564, 0.5089), rl_hsv(cGlass, 0.5, 1.5) + 0.06, curtain);
+    vec3 refl = mix(vec3(0.42, 0.47, 0.52), rl_hsv(cGlass, 0.35, 1.9) + 0.25, curtain); // clear, low-iron coated glass
     // relief: the texture's normal on the wall, the reveals' own faces
     vec3 n = nW;
     if (dn > 0.0) {
@@ -361,7 +374,8 @@ export const FACADE = /* glsl */ `
     rlNOn = max(dn, reveal);
     // sky seen from the wall: little down in the street, more up the tower (the Blender renders' path-traced
     // occlusion, which screen-space AO alone does not reach)
-    rlVis = mix(0.16, 0.6, smoothstep(0.0, 140.0, v)) * (1.0 - 0.35 * reveal);
+    // (raised from the Blender calibration's 0.16-0.6: with the screen-space AO on top, the street walls read muddy)
+    rlVis = mix(0.34, 0.75, smoothstep(0.0, 140.0, v)) * (1.0 - 0.35 * reveal);
     rlBounce = (1.0 - 0.5 * smoothstep(20.0, 150.0, v)) * (1.0 - 0.35 * reveal);
     if (kind > 1.5) { base = wallCol * 0.8; coat = 0.0; rough = 0.85; isGlass = 0.0; }
     base = mix(base, vFeat, 0.7 * uTint);
@@ -385,14 +399,14 @@ export const GLASS = /* glsl */ `
 {
   vec3 Vw = inverseTransformDirection(isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition), viewMatrix);
   vec3 r = reflect(-Vw, rlGN);
-  r.y = abs(r.y) * 0.9 + 0.12;
+  r.y = abs(r.y) * 0.6 + 0.12;
   r = normalize(r);
   float fres = pow(1.0 - clamp(dot(rlGN, Vw), 0.0, 1.0), 5.0);
   float coat = clamp(rlCoat + fres * 0.35 * step(0.001, rlCoat), 0.0, 1.0);
   if (coat > 0.001) {
 #ifdef ENVMAP_TYPE_PMREM
     vec3 sky = textureLod(envMap, envMapRotation * r, roughnessToMip(0.06)).rgb * envMapIntensity;
-    sky = mix(vec3(dot(sky, vec3(0.2126, 0.7152, 0.0722))), sky, 0.45); // through tinted, coated glass: greyer
+    sky = mix(vec3(dot(sky, vec3(0.2126, 0.7152, 0.0722))), sky, 0.6); // through tinted, coated glass: a little greyer
 #else
     vec3 sky = rl_sky(r);
 #endif

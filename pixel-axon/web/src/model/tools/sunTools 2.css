@@ -1,0 +1,96 @@
+/* The sun, snow and probe tools (SunPanel, SnowPanel, Probe): the viewer's cards and Seg, with amber for the sun. */
+:root { --sun: #f59e0b; --sun-deep: #d97706; --sun-soft: #fef3c7; --sun-pale: #fde68a; }
+
+.sun-panel { display: grid; gap: 8px; margin-top: 10px; }
+.sun-panel .sun-seasons > button, .sun-panel .sun-views > button { min-height: 30px; padding: 4px 3px; font-size: 12.5px; }
+.sun-date-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 2px; }
+.sun-date input { height: 30px; padding: 0 8px; border: 0; border-radius: 9px; background: var(--well); box-shadow: inset 0 0 0 1px var(--rule); color: var(--ink); font-size: 12.5px; cursor: pointer; }
+.sun-date input:hover { box-shadow: inset 0 0 0 1px var(--violet-ring); }
+.sun-daylen { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.sun-time { display: grid; grid-template-columns: 34px minmax(0, 1fr) 62px; align-items: center; gap: 10px; padding: 0 2px; }
+.sun-play { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: var(--sun); color: #fff; cursor: pointer; box-shadow: 0 4px 12px rgb(245 158 11 / 0.3); transition: background 0.15s, transform 0.25s var(--spring), box-shadow 0.25s; }
+.sun-play svg { width: 15px; height: 15px; fill: currentColor; }
+.sun-play:hover { background: var(--sun-deep); transform: scale(1.06); }
+.sun-play:active { transform: scale(0.94); }
+.sun-play.on { box-shadow: 0 0 0 5px var(--sun-soft), 0 4px 12px rgb(245 158 11 / 0.3); }
+.sun-time input[type="range"] { height: 32px; }
+.sun-time input[type="range"]::-webkit-slider-runnable-track { background: linear-gradient(90deg, var(--sun) var(--fill, 0%), var(--sun-soft) var(--fill, 0%)); }
+.sun-time input[type="range"]::-moz-range-track { background: linear-gradient(90deg, var(--sun) var(--fill, 0%), var(--sun-soft) var(--fill, 0%)); }
+.sun-time input[type="range"]::-webkit-slider-thumb { border-color: var(--sun); box-shadow: 0 1px 4px rgb(217 119 6 / 0.35); }
+.sun-time input[type="range"]::-moz-range-thumb { border-color: var(--sun); }
+.sun-time input[type="range"]:active::-webkit-slider-thumb { box-shadow: 0 0 0 6px rgb(245 158 11 / 0.16), 0 1px 4px rgb(217 119 6 / 0.35); }
+.sun-clock { text-align: right; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.sun-play.small { width: 28px; height: 28px; margin-left: 3px; background: var(--well); color: var(--sun-deep); box-shadow: inset 0 0 0 1px var(--rule); }
+.sun-play.small svg { width: 12px; height: 12px; }
+.sun-play.small:hover { background: var(--sun-soft); }
+.sun-play.small.on { background: var(--sun); color: #fff; box-shadow: 0 0 0 4px var(--sun-soft); }
+.sun-days .sun-clock { font-size: 12px; font-weight: 500; color: var(--muted); }
+.sun-panel .sun-trees > button { min-height: 28px; padding: 3px; font-size: 12px; }
+.sun-month { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 2px; font-size: 12.5px; color: var(--muted); }
+.sun-month select { height: 30px; padding: 0 8px; border: 0; border-radius: 9px; background: var(--well); box-shadow: inset 0 0 0 1px var(--rule); color: var(--ink); font: inherit; font-size: 12.5px; cursor: pointer; }
+.sun-month select:hover { box-shadow: inset 0 0 0 1px var(--violet-ring); }
+.sun-panel .sun-legend .sun-legend-cap { margin: 4px 0 0; font-size: 11px; }
+
+.sun-sky { display: flex; align-items: center; gap: 12px; padding: 0 2px; }
+.sun-dial { flex: none; width: 80px; height: 80px; overflow: visible; }
+.sun-dial-sky { fill: var(--stage); stroke: var(--rule); stroke-width: 1; }
+.sun-dial-ring { fill: none; stroke: var(--rule); stroke-width: 1; stroke-dasharray: 2 3; }
+.sun-dial-ring.faint { stroke-dasharray: 1 4; }
+.sun-dial-n { font-size: 8px; font-weight: 700; fill: var(--muted); }
+.sun-dial-path { fill: none; stroke: var(--sun); stroke-opacity: 0.5; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.sun-dial-shadow { stroke: var(--ink); stroke-opacity: 0.45; stroke-width: 3; stroke-linecap: round; }
+.sun-dial-you { fill: var(--ink); }
+.sun-dial-glow { fill: var(--sun); fill-opacity: 0.22; }
+.sun-dial-sun { fill: var(--sun); stroke: #fff; stroke-width: 1.3; }
+.sun-read { display: grid; gap: 1px; font-size: 12.5px; line-height: 1.4; }
+.sun-read b { font-weight: 600; }
+.sun-faint { color: var(--muted); }
+
+.sun-cap { margin: 0 2px; font-size: 12px; line-height: 1.4; color: var(--muted); }
+.sun-panel .sun-legend { margin: 0 2px; }
+.sun-panel .sun-legend .sun-cap { margin: 0 0 6px; }
+.sun-progress { display: grid; gap: 5px; margin: 2px; font-size: 12px; color: var(--muted); }
+.sun-bar { height: 4px; border-radius: 2px; background: var(--sun-soft); overflow: hidden; }
+.sun-bar > div { height: 100%; border-radius: 2px; background: var(--sun); transition: width 0.15s; }
+.sun-check { display: flex; align-items: center; gap: 8px; margin: 0 2px; font-size: 12.5px; cursor: pointer; }
+.sun-check input { margin: 0; accent-color: var(--violet); }
+.sun-note { margin: 0 2px; font-size: 11.5px; line-height: 1.45; color: var(--faint); }
+
+/* snow */
+.snow-slider { display: grid; grid-template-columns: 40px minmax(0, 1fr) 92px; align-items: center; gap: 10px; padding: 0 2px; }
+.snow-slider label { font-size: 12.5px; color: var(--muted); cursor: pointer; }
+.snow-slider input[type="range"] { height: 30px; }
+.snow-slider .value { text-align: right; font-size: 12.5px; white-space: nowrap; }
+.snow-tag { display: inline-block; margin-right: 3px; padding: 0 6px; border-radius: 6px; background: #e0f2fe; color: #075985; font-size: 10.5px; font-weight: 600; }
+
+/* the probe card, beside the circle on the ground (placed each frame by Probe.tsx) */
+.probe-layer { position: absolute; inset: 0; z-index: 17; overflow: hidden; pointer-events: none; display: none; }
+.probe-layer.on { display: block; }
+.probe-card { position: absolute; left: 0; top: 0; width: 276px; max-height: calc(100% - 16px); overflow-y: auto; scrollbar-width: thin; padding: 11px 12px 10px 13px; border-radius: 16px; background: rgb(255 255 255 / 0.97); box-shadow: 0 0 0 1px var(--violet-ring), 0 10px 30px rgb(76 29 149 / 0.14); backdrop-filter: blur(8px); pointer-events: auto; animation: fadein 0.25s ease both; }
+.probe-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.probe-kicker { margin: 0 0 1px; color: var(--violet); font-size: 10.5px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; }
+.probe-card h2 { margin: 0; font-family: var(--display); font-size: 15px; line-height: 1.2; letter-spacing: -0.01em; }
+.probe-where { margin: 1px 0 0; font-size: 11.5px; color: var(--muted); }
+.probe-sec { margin-top: 7px; padding-top: 6px; border-top: 1px solid var(--rule); }
+.probe-sec-head { display: flex; align-items: center; gap: 6px; width: calc(100% + 8px); min-height: 24px; margin: -2px -4px 0; padding: 2px 4px; border: 0; border-radius: 8px; background: none; text-align: left; cursor: pointer; transition: background 0.15s; }
+.probe-sec-head:hover { background: var(--violet-soft); }
+.probe-sec.open .probe-sec-head { margin-bottom: 3px; }
+.probe-sec-title { flex: none; font-size: 10.5px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+.probe-peek { flex: 1 1 auto; overflow: hidden; font-size: 12px; color: var(--ink); text-align: right; white-space: nowrap; text-overflow: ellipsis; }
+.probe-chev { flex: none; width: 14px; height: 14px; margin-left: auto; fill: none; stroke: var(--faint); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.2s; }
+.probe-peek + .probe-chev { margin-left: 0; }
+.probe-sec.open .probe-chev { transform: rotate(180deg); }
+.probe-tag { padding: 0 5px; border-radius: 5px; background: var(--sun-soft); color: #92400e; font-size: 10px; letter-spacing: 0; text-transform: none; }
+.probe-sec dl { display: grid; gap: 3px; margin: 0; }
+.probe-sec dl > div { display: grid; grid-template-columns: 66px minmax(0, 1fr); gap: 8px; font-size: 12.5px; line-height: 1.35; }
+.probe-sec dt { color: var(--muted); }
+.probe-sec dd { margin: 0; }
+.probe-sec dd small { display: block; font-size: 11px; color: var(--faint); }
+.probe-src { margin: 5px 0 0; font-size: 10.5px; line-height: 1.4; color: var(--faint); }
+.probe-wait { display: flex; align-items: center; gap: 7px; margin: 3px 0 0; font-size: 12px; color: var(--faint); }
+.probe-wait .ring { flex: none; width: 13px; height: 13px; }
+
+@media (max-width: 600px) {
+  .probe-card { inset: auto 10px 10px 10px; width: auto; max-height: 48%; transform: none !important; }
+}

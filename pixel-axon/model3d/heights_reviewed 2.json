@@ -1,0 +1,42 @@
+{
+ "about": "Tall buildings whose lidar top is not the building (model3d/accuracy.py, docs/model-accuracy.md). cap_m: metres above the building's ground (median lidar ground along its footprint) above which the lidar surface is not used: the published architectural height (CTBUH, spires in, antennas out) or roof height. Each entry says what the lidar shows above the cap and why it is not the building. Read by model3d/buildings.py.",
+ "reviewed": "2026-12-13",
+ "buildings": {
+  "1550133": {
+   "name": "W Hotel & Element (1441 Chestnut St)",
+   "cap_m": 188.1,
+   "source": "CTBUH height 617 ft (188.1 m) as listed in Wikipedia 'List of tallest buildings in Philadelphia' (revision 1367863440, fetched 2026-12-13); Wikidata P2048 617 ft; OSM height=189",
+   "lidar": "2024 lidar: a 20 x 10 m lattice of 2-67 returns per 3 m from 193 to 241 m above ground, seen on two flights months apart (point sources 210 and 219), above a sparse 184-193 m crown band; a tower crane, not the building. The model put the top at 209.9 m"
+  },
+  "1502430": {
+   "name": "Residences at the Ritz-Carlton (1414 S Penn Sq)",
+   "cap_m": 157.9,
+   "source": "CTBUH height 518 ft (157.9 m) as listed in Wikipedia 'List of tallest buildings in Philadelphia' (revision 1367863440, fetched 2026-12-13); OSM height=157.8",
+   "lidar": "2024 lidar: a 2 x 4 m column of 3-12 returns per 3 m from 168 to 198 m above ground, all from one flight line (point source 206) within two seconds: a transient (bird or aircraft). The model put the top at 175.2 m"
+  },
+  "1507986": {
+   "name": "The Ritz-Carlton (1400 S Penn Sq)",
+   "cap_m": 123.1,
+   "source": "CTBUH height 404 ft (123.1 m) as listed in Wikipedia 'List of tallest buildings in Philadelphia' (revision 1367863440, fetched 2026-12-13); OSM height=119.7",
+   "lidar": "2024 lidar: roof at 117-122 m; returns 135-192 m above ground along its east edge from the same structure that crosses the W Hotel (two and three flight lines). The model's sloped cap reached 158.9 m"
+  },
+  "1441140": {
+   "name": "Ten Penn Center (1801-21 Market St)",
+   "cap_m": 104.3,
+   "source": "City of Philadelphia L&I building footprints, max_hgt 342.2 ft (104.3 m, the City's own lidar height, penthouse included); OSM height=93.2 (main roof)",
+   "lidar": "2024 lidar: a 55 x 20 m sparse spread of 3-122 returns per 3 m from 116 to 173 m above ground over the north part of the footprint (two to three flight lines), not a surface; the model put the top at 141.3 m"
+  },
+  "1530914": {
+   "name": "The Packard Building (111 S 15th St)",
+   "cap_m": 108.0,
+   "source": "City of Philadelphia L&I building footprints, max_hgt 354.3 ft (108.0 m); OSM height=104",
+   "lidar": "2024 lidar: dense roof at 99-108 m; above it 2-300 returns per 3 m spread over the footprint's 70 m length up to 141 m, consistent with a crane jib over the roof. The model put the top at 124.9 m"
+  },
+  "1526914": {
+   "name": "Centre Square (1500 Market St, east tower)",
+   "cap_m": 149.4,
+   "source": "CTBUH height 490 ft (149.4 m) for Centre Square II as listed in Wikipedia 'List of tallest buildings in Philadelphia' (revision 1367863440, fetched 2026-12-13); OSM height=149",
+   "lidar": "2024 lidar: roof at 149 m; a 3 x 3 m mast of 92-147 returns per 3 m from 158 to 170 m with a 60 m wide band of 245 returns at 167-170 m (a tower crane and its jib); the model put the top at 171.5 m"
+  }
+ }
+}
